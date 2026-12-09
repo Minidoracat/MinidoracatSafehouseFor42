@@ -547,7 +547,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3819478078
 [/list]
 [h3]別用原版管理員指令[/h3]
 [list]
-[*] [b]名稱比對[/b]：/releasesafehouse、/addusertosafehouse、/kickuserfromsafehouse 以安全屋名稱找第一間符合的，名稱重複時會打到別間。
+[*] [b]名稱比對[/b]：/releasesafehouse、/addtosafehouse、/kickfromsafehouse 以安全屋名稱找第一間符合的，名稱重複時會打到別間。
 [*] [b]加人無效[/b]：用它加進本 MOD 安全屋的人，下一輪會被移除。
 [*] [b]正確做法[/b]：本 MOD 的安全屋一律從管理員面板處理。
 [/list]

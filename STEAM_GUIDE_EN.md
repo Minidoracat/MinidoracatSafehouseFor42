@@ -547,7 +547,7 @@ The admin panel reminds you if these differ; nothing is disabled.
 [/list]
 [h3]Don't use vanilla admin commands[/h3]
 [list]
-[*] [b]Name matching[/b]: /releasesafehouse, /addusertosafehouse and /kickuserfromsafehouse pick the first safehouse with that name, so a duplicate name hits the wrong one.
+[*] [b]Name matching[/b]: /releasesafehouse, /addtosafehouse and /kickfromsafehouse pick the first safehouse with that name, so a duplicate name hits the wrong one.
 [*] [b]Added players don't stay[/b]: anyone added to this mod's safehouses that way is removed on the next pass.
 [*] [b]Instead[/b]: handle this mod's safehouses in the admin panel.
 [/list]
