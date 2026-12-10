@@ -133,8 +133,8 @@ Default chances once "Deeds drop as loot" is on:
 {{img:04-preview-marks-en.jpg}}
 The server re-checks every rule when you send the area, and the check page lists each failed rule with what to do.
 [list]
-[*] [b]What's checked[/b]: Character, Your position, Deed, Size, Distance and overlap, Slots, Name, Other players, No-build zones (only when the server has some), Roads, Resource points.
-[*] [b]Red on the ground[/b]: road tiles, resource buildings, no-build zones or other safehouses in the way are marked red.
+[*] [b]What's checked[/b]: Character, Your position, Deed, Size, Distance and overlap, Slots, Name, Other players, No-build zones (only when the server has some), Spawn points, Roads, Resource points.
+[*] [b]Red on the ground[/b]: road tiles, resource buildings, no-build zones, the protected zone around a new-character spawn point or other safehouses in the way are marked red.
 [*] [b]After fixing[/b]: press "Edit area" to adjust, or "Check again".
 [*] [b]No slot left[/b]: while the tier can still be bought or rented, the panel shows "Get a slot", which opens the slots window with that tier selected.
 [/list]
@@ -151,6 +151,8 @@ The server re-checks every rule when you send the area, and the check page lists
 [tr][td]Another player is standing inside the area.[/td][td]Wait until they leave, then try again.[/td][/tr]
 [tr][td]The area covers a road that safehouses can't include.[/td][td]Move the area off the road or make it smaller.[/td][/tr]
 [tr][td]The area covers a resource site.[/td][td]Move the area off the resource site or make it smaller.[/td][/tr]
+[tr][td]The area covers the protected zone around a new-character spawn point.[/td][td]Move the area off the red part or make it smaller.[/td][/tr]
+[tr][td]When giving up the spawn area, the new area must stay inside the current one.[/td][td]Pull back the parts outside the current area.[/td][/tr]
 [tr][td]The area covers the no-build zone "name" set by an admin.[/td][td]Move the area out of the no-build zone or make it smaller.[/td][/tr]
 [tr][td]Part of the area is too far from you, and the server hasn't loaded the map there.[/td][td]Walk inside the area near its middle, wait a moment, then press "Check again". With an outline over 96 tiles, it may fail even from the middle (more likely on lower screen resolutions and bigger outlines): shrink the outline to 96 or less, or split it into two adjoining safehouses.[/td][/tr]
 [tr][td]Resource site data is still loading.[/td][td]Try again in a moment.[/td][/tr]
@@ -186,6 +188,14 @@ The server re-checks every rule when you send the area, and the check page lists
 [/list]
 [*] [b]Without MiniMap[/b]: resource sites aren't checked.
 [/list]
+[h3]New-character spawn points[/h3]
+[list]
+[*] [b]Off limits[/b]: the house where new characters spawn, within 2 tiles of each of its rooms (admins can set 0–16); for a spawn point outdoors, at least 2 tiles around it. Creating, redrawing and upgrading with a deed are all checked, and the tiles in the way are marked red on the ground.
+[*] [b]Where spawn points come from[/b]: the spawn regions the server loads at startup, plus the server setting SpawnPoint (changing it while the server runs takes effect right away). If the server got no spawn point data at startup, this check is paused and blocks nothing, and the admin panel shows a warning.
+[*] [b]Safehouses that already cover one[/b]: they aren't shrunk or taken back. The admin panel's Exclusions tab lists them, and admins can teleport there or release them.
+[*] [b]What owners do[/b]: the manager window shows a notice. While the redraw time is still running, just use "Redraw" to move clear; after that, a "Give up spawn area" button appears with no time or use limit, and it works for taken-over safehouses too.
+[*] [b]Rules for giving it up[/b]: the new area must stay inside the current one. As long as it does, only spawn points are checked, not size, gaps, roads, resource sites or no-build zones; the old safehouse stays until the new area is in place.
+[/list]
 [h3]Admin zones: no-build and road-exempt[/h3]
 Admins can draw two kinds of zones in the admin panel:
 [list]
@@ -197,7 +207,7 @@ Admins can draw two kinds of zones in the admin panel:
 [h3]This server's rules[/h3]
 {{img:05-land-rules-en.jpg}}
 [list]
-[*] The "Land rules" tab in the manager window lists the gap, road and resource rules.
+[*] The "Land rules" tab in the manager window lists the gap, road, resource and spawn point rules.
 [*] They apply when creating or redrawing; existing areas aren't taken back when the rules change.
 [/list]
 === 🧰 Redrawing and abandoning
@@ -209,8 +219,8 @@ Admins can draw two kinds of zones in the admin panel:
 [*] [b]Start from the current shape[/b]: your current safehouse stays until the new area is created.
 [*] [b]Button[/b]: "Redraw" in the manager window shows the time and uses left.
 [*] [b]Confirm[/b]: after the checks pass, press "Use this area", then "Use new area".
-[*] [b]After the time limit[/b]: to move it, abandon it and create a new one.
-[*] [b]Taken-over safehouses[/b]: can't be redrawn, but can be upgraded with a deed.
+[*] [b]After the time limit[/b]: to move it, abandon it and create a new one. Safehouses covering a new-character spawn point are the exception; see "New-character spawn points".
+[*] [b]Taken-over safehouses[/b]: can't be redrawn, but can be upgraded with a deed; if one covers a spawn point, its owner can give that part up.
 [/list]
 [h3]Upgrade with deed[/h3]
 [list]
@@ -522,6 +532,7 @@ The admin panel reminds you if these differ; nothing is disabled.
 [*] With a supported Economy, an extra "List in the Economy shop" button.
 [/list]
 [*] [b]Exclusions[/b]: roads, margin and road kinds; resource detection and categories (hidden without MiniMap, with a note that it needs the MiniMap mod); admin zones (no-build and road-exempt): "Manage zones" hides the panel and opens the zone window on the right side of the screen. The top line shows where zones.json is, when it was applied and how many zones there are. Each zone in the list is labeled with its kind in words (No-build / Road-exempt) and shows its top-left corner, outline and piece count; you can filter by All / No-build / Road-exempt, search names, press "Teleport" to go to its center (needs the teleport-to-coordinates permission; the row you teleported to says "Marked in yellow" and the zone is yellow on the ground) and "Delete" (asks first); safehouses already inside a zone are listed under it (they aren't removed, so the admin decides what to do). "Add zone" asks for the kind first, then opens the same area tool as creating a safehouse (drag or walk to two corners, add or cut pieces) or "Enter coordinates" (type two opposite corners of a piece and press "Add this piece", no need to walk there); name it and press "Save no-build zone" or "Save road-exempt zone"; saving or canceling brings you back to the zone window. Up to 100 zones of both kinds together; closing the zone window returns to the admin panel. You can also edit the file directly; see "Editing zones.json" below.
+[*] [b]Exclusions: new-character spawn points[/b]: the on/off switch and margin, and how many spawn points the server read; a warning if the server got no spawn point data at startup. Below that, the safehouses covering a protected zone (up to 50, with a count of the rest), each with its spawn point coordinates, "Teleport" (to the spawn point) and "Release…" (asks first).
 [*] [b]Players[/b]: server-side paged search (50 per page); "Tier 1 free slots…" changes one player's tier 1 free slots (tier 1 only; leave it empty to use the server default), view, or release on their behalf (logged to the audit log).
 [*] [b]Vanilla safehouses[/b]: vanilla safehouses this mod doesn't manage; see "Vanilla safehouses" below.
 [*] [b]Paid slots[/b] (with Economy available): buy price, rent per period and insurance per day for each enabled tier, plus shared currency, period, grace, reminder and auto-renew.
@@ -573,6 +584,7 @@ Everything is on the "Minidoracat Safehouse" sandbox page and can be set before 
 [tr][td]Avoid resource sites (needs MiniMap)[/td][td]On[/td][/tr]
 [tr][td]Resource site detection[/td][td]MiniMap resources[/td][/tr]
 [tr][td]Resource categories to avoid[/td][td]Military, police, gun stores, medical, pharmacies, fire stations, gas stations, prisons[/td][/tr]
+[tr][td]Avoid new-character spawn points / Spawn point margin[/td][td]On / 2 tiles (0–16)[/td][/tr]
 [tr][td]Show faction / other players' safehouse ranges[/td][td]On / Off[/td][/tr]
 [tr][td]Item search[/td][td]Guide only (Off / Guide only / Remote take)[/td][/tr]
 [tr][td]Remote take: reach outside the safehouse[/td][td]0 tiles (0–50; 0 = stand inside the safehouse)[/td][/tr]
@@ -627,8 +639,8 @@ If you install this mod mid-save, the safehouses already in the save (made by Be
 [list]
 [*] [b]Members[/b]: existing members (including Better Safehouse co-managers) become regular shares with Member, Use appliances, Move furniture, Build and Farm, without Invite or Manage; the owner can adjust them later.
 [*] [b]Slots[/b]: taken-over safehouses all count as tier 1 and use the owner's tier 1 free slots first; any beyond that are kept too and need no paid slots, but to build another tier 1 safehouse the owner needs a free slot to open up or a paid slot.
-[*] [b]Roads and resource sites[/b]: old safehouses covering them are kept too.
-[*] [b]Redraw[/b]: taken-over safehouses can't be redrawn.
+[*] [b]Roads, resource sites and spawn points[/b]: old safehouses covering them are kept too; those covering a new-character spawn point are listed in the admin panel, and their owners can give that part up.
+[*] [b]Redraw[/b]: taken-over safehouses can't be redrawn (except to give up a spawn area).
 [*] [b]Names[/b]: names over 40 characters are shortened.
 [*] [b]Respawn points[/b]: a vanilla or Better Safehouse "respawn in safehouse" tick becomes this mod's respawn point (the middle of that safehouse).
 [*] [b]Not carried over[/b]: safehouse chat.

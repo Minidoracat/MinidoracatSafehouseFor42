@@ -723,7 +723,7 @@
     "IGUI_MSH_Vehicle_Blocked": "你不能進這間安全屋，開車也進不去。",
     "IGUI_MSH_Vehicle_BlockedRider": "車上有人不能進這間安全屋，車子開不進去。",
     "IGUI_MSH_Ladder_Blocked": "你不能進這間安全屋，爬梯子也進不去。",
-    "IGUI_MSH_WhatsNew": "手上有更高級的地契，可以在管理視窗直接升級安全屋。租約快到期會提醒，租用後可順手開自動續租。",
+    "IGUI_MSH_WhatsNew": "安全屋不能再蓋住新角色出生的房子。已經蓋住的屋主，在管理視窗按〔讓出出生點範圍〕把那一塊讓出來。",
     "IGUI_MSH_Code_Generic": "伺服器拒絕了這個請求（%1）。",
     "IGUI_MSH_Alert_Title": "安全屋",
     "IGUI_MSH_Alert_Generic": "伺服器的安全屋提示：%1",

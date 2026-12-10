@@ -723,7 +723,7 @@
     "IGUI_MSH_Vehicle_Blocked": "你不能进这间安全屋，开车也进不去。",
     "IGUI_MSH_Vehicle_BlockedRider": "车上有人不能进这间安全屋，车子开不进去。",
     "IGUI_MSH_Ladder_Blocked": "你不能进这间安全屋，爬梯子也进不去。",
-    "IGUI_MSH_WhatsNew": "手上有更高级的地契，可以在管理窗口直接升级安全屋。租约快到期会提醒，租用后可顺手开启自动续租。",
+    "IGUI_MSH_WhatsNew": "安全屋不能再盖住新角色出生的房子。已经盖住的屋主，在管理窗口按〔让出出生点范围〕把那一块让出来。",
     "IGUI_MSH_Code_Generic": "服务器拒绝了这个请求（%1）。",
     "IGUI_MSH_Alert_Title": "安全屋",
     "IGUI_MSH_Alert_Generic": "服务器的安全屋提示：%1",

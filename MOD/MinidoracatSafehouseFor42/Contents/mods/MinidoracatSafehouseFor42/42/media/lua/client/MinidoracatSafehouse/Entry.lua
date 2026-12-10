@@ -52,7 +52,7 @@ do
     if UI ~= nil and UI.WhatsNew ~= nil then
         UI.WhatsNew.register({
             modId = "MinidoracatSafehouseFor42",
-            since = "0.16.0",
+            since = "0.19.0",
             name = "IGUI_MSH_Alert_Title",
             text = "IGUI_MSH_WhatsNew",
         })
