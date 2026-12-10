@@ -336,8 +336,10 @@ return function(T)
     check(fp["fo#1"].text == "IGUI_MSH_Admin_ForeignNone" and not fp.fo1:isVisible() and not fp["fo:i#1"]:isVisible(),
         "0 間：只寫「沒有」，列與說明都收起")
     foreignAsks = sends("adminForeign")
+    local spawnAsks = sends("adminSpawns")
     T.fire("OnServerCommand", MSH.MODULE, "alert", { code = "FOREIGN_APPEARED", detail = "1" })
-    check(sends("adminForeign") == foreignAsks + 1, "面板開著時收到多了原版屋的提示：重抓原版安全屋頁")
+    check(sends("adminForeign") == foreignAsks + 1 and sends("adminSpawns") == spawnAsks + 1,
+        "面板開著時收到多了原版屋的提示：重抓原版安全屋頁與出生點清單")
     answer("adminZones", { zones = {}, max = 100, unreadable = false })   -- 開面板那一筆
     local zoneAsks = sends("adminZones")
     T.fire("OnServerCommand", MSH.MODULE, "alert", { code = "ZONES_RELOADED", detail = "1,0,0" })
@@ -346,6 +348,67 @@ return function(T)
     answer("adminZones", { zones = {}, max = 100, unreadable = false })
     T.fire("OnServerCommand", MSH.MODULE, "alert", { code = "INTERFERENCE", detail = "9" })
     check(sends("adminForeign") == foreignAsks + 1 and sends("adminZones") == zoneAsks + 1, "其他提示不重抓")
+    -- 出生點保護區（卡 #254）：排除頁寫資料狀態、沒收到時警告、壓到的屋各自走自己的釋出流程
+    local ep = P.pages.exclusions.flow.pool
+    check(lastCmd("adminSpawns") ~= nil and ep["sp:load#1"] ~= nil and ep["sp:load#1"]:isVisible(), "開面板也查出生點；回覆前寫載入中")
+    answer("adminSpawns", { fired = false, ready = false, points = 0, buildings = 0, outdoor = 0, bad = 0, conflicts = {}, more = 0 })
+    check(ep["sp:missing#1"].text == "IGUI_MSH_Admin_SpawnsMissing" and ep["sp:missing#1"].color == warnC
+        and not ep["sp:load#1"]:isVisible(), "沒收到出生點：warning 寫這項暫停、不擋")
+    do -- 連送兩次查詢，先送的那筆晚到：不蓋掉畫面（只收最後送出的那一筆）
+        AP.loadSpawns(P)
+        local staleReq = lastCmd("adminSpawns")
+        AP.loadSpawns(P)
+        T.fire("OnServerCommand", MSH.MODULE, "result", { command = "adminSpawns", requestId = staleReq.args.requestId, ok = true,
+            code = "OK", fired = true, ready = true, points = 7, buildings = 7, outdoor = 0, bad = 0, conflicts = {}, more = 0 })
+        check(ep["sp:missing#1"]:isVisible() and ep["sp:count#1"] == nil, "又送了一次查詢後才到的舊回覆：不蓋掉畫面")
+    end
+    answer("adminSpawns", { fired = true, ready = true, points = 83, buildings = 82, outdoor = 1, bad = 2, more = 3, conflicts = {
+        { kind = "claim", claimId = 546, revision = 2, owner = "amy", title = "", lifecycle = "active",
+            point = { x = 10637, y = 10267, z = 0 } },
+        { kind = "foreign", rect = { x = 11530, y = 6970, w = 5, h = 5 }, owner = "zed", title = "Zed", created = 333,
+            point = { x = 11531, y = 6972, z = 0 } } } })
+    check(ep["sp:count#1"].text == "IGUI_MSH_Admin_SpawnsCount" and ep["sp:bad#1"].color == warnC
+        and ep["sp:n#1"].text == "IGUI_MSH_Admin_SpawnsConflicts" and ep.sp1.text == "IGUI_MSH_Admin_SpawnClaim"
+        and ep.sp2.text == "IGUI_MSH_Admin_SpawnForeign" and ep["sp1:a#1"].text == "IGUI_MSH_Admin_SpawnAt"
+        and ep["sp:more#1"]:isVisible() and not ep["sp:missing#1"]:isVisible(),
+        "有資料：點數、讀不出的筆數（warning）、間數、每間一列加出生點座標、還有幾間沒列")
+    fw.click(ep.sp1r)
+    fw.dialog.onResult(true)
+    local recSent = lastCmd("adminRelease")
+    check(recSent ~= nil and recSent.args.claimId == 546 and recSent.args.expectedRevision == 2,
+        "本 MOD 的屋〔釋出...〕：確認後送 adminRelease 帶清單那一版的 revision（同玩家頁；adminRecover 只收隔離中的）")
+    spawnAsks = sends("adminSpawns")
+    answer("adminRelease", { claimId = 546 })
+    check(sends("adminSpawns") == spawnAsks + 1, "釋出之後重抓出生點清單")
+    do -- 〔傳送〕送到出生點那一層
+        local ZLs, tpSent, saveCan, saveSend = MSH.ZoneList, {}, MSH.ZoneList.canTeleport, SendCommandToServer
+        ZLs.canTeleport, SendCommandToServer = function() return true end, function(c) tpSent[#tpSent + 1] = c end
+        AP.onSpawnTeleport(P, { internal = { point = { x = 10681, y = 10311, z = 1 } } })
+        ZLs.canTeleport, SendCommandToServer = saveCan, saveSend
+        check(tpSent[1] == "/teleportto 10681.5,10311.5,1", "出生點〔傳送〕帶樓層（" .. tostring(tpSent[1]) .. "）")
+    end
+    -- 按鈕照列號重用：重抓後第 1 列換成原版屋，同一顆〔釋出...〕要改走原版屋（審查第 2 輪：回呼只在第一次建立時接）
+    answer("adminSpawns", { fired = true, ready = true, points = 83, buildings = 82, outdoor = 1, bad = 0, more = 0, conflicts = {
+        { kind = "foreign", rect = { x = 11530, y = 6970, w = 5, h = 5 }, owner = "zed", title = "Zed", created = 333,
+            point = { x = 11531, y = 6972, z = 0 } } } })
+    fw.click(ep.sp1r)
+    fw.dialog.onResult(true)
+    relSent = lastCmd("adminForeignRelease")
+    check(relSent ~= nil and relSent.args.owner == "zed" and relSent.args.created == 333 and relSent.args.rect.x == 11530,
+        "重抓後第 1 列換成原版屋：同一顆〔釋出...〕改送 adminForeignRelease（同原版安全屋頁）")
+    spawnAsks = sends("adminSpawns")
+    answer("adminForeignRelease", { title = "Zed" })
+    check(sends("adminSpawns") == spawnAsks + 1, "釋出原版屋之後也重抓出生點清單")
+    answer("adminSpawns", { fired = true, ready = true, points = 83, buildings = 82, outdoor = 1, bad = 0, more = 0, conflicts = {
+        { kind = "claim", claimId = 600, revision = 5, owner = "bo", title = "", lifecycle = "lapsed",
+            point = { x = 10637, y = 10267, z = 0 } } } })
+    fw.click(ep.sp1r)
+    fw.dialog.onResult(true)
+    recSent = lastCmd("adminRelease")
+    check(recSent ~= nil and recSent.args.claimId == 600 and recSent.args.expectedRevision == 5,
+        "反過來換成本 MOD 的屋：同一顆改送 adminRelease")
+    answer("adminRelease", { claimId = 600 })
+    answer("adminSpawns", { fired = true, ready = true, points = 83, buildings = 82, outdoor = 1, bad = 0, more = 0, conflicts = {} })
     -- 公開清單換版（zonesSync）：排除頁的個數跟著重抓；伺服器先推 zonesSync 再發 ZONES_RELOADED，兩個一起來只送一筆（review round2 Q10）
     local C = MSH.Client
     local r0 = C.zones.rev
@@ -934,6 +997,37 @@ return function(T)
     answer("adminSetOptions", { values = saved2 })
     check(rl:getText() == "2" and not rl.invalid and PR.values.RedrawLimit == 2, "存檔成功：欄位改回伺服器值 2、清掉錯誤")
     AP.instance = nil
+
+    T.section("AdminPanel：出生點的開關或邊界改了就重抓衝突清單（審查第 1、2 輪）")
+    do
+        local PS = AP.open({ tab = "exclusions" })
+        answer("adminOptions", { values = values, health = {}, settingsWarnings = {}, resourceApi = false, parkingApi = false })
+        answer("adminSpawns", { fired = true, ready = true, points = 1, buildings = 1, outdoor = 0, bad = 0, more = 0, conflicts = {} })
+        local sp0 = PS.pages.exclusions.flow.pool
+        local marginF = sp0["f:SpawnPointMargin"]
+        check(marginF ~= nil and marginF:isVisible(), "排除頁有出生點邊界欄")
+        marginF:setText("3")
+        fw.click(PS.barFlow.pool.apply)
+        local asks0 = sends("adminSpawns")
+        local saved3 = {}
+        for k, v in pairs(values) do saved3[k] = v end
+        saved3.SpawnPointMargin = 3
+        answer("adminSetOptions", { values = saved3 })
+        check(PS.spawns == nil and sends("adminSpawns") == asks0 + 1 and sp0["sp:load#1"]:isVisible(),
+            "套用新的邊界：清掉舊清單（寫載入中、不能按舊的釋出）並重抓")
+        answer("adminSpawns", { fired = true, ready = true, points = 1, buildings = 1, outdoor = 0, bad = 0, more = 0, conflicts = {} })
+        asks0 = sends("adminSpawns")
+        MSH.Client.emit("sandbox")
+        check(sends("adminSpawns") == asks0, "沙盒同步、出生點設定沒變：不重抓")
+        T.sandbox("SpawnPointMargin", 4)
+        MSH.Client.emit("sandbox")
+        check(PS.spawns == nil and sends("adminSpawns") == asks0 + 1, "別的管理員改了邊界（沙盒同步）：開著的面板也清掉舊清單重抓")
+        MSH.Client.emit("sandbox")
+        check(sends("adminSpawns") == asks0 + 1, "同一個值再同步一次：不再送")
+        answer("adminSpawns", { fired = true, ready = true, points = 1, buildings = 1, outdoor = 0, bad = 0, more = 0, conflicts = {} })
+        T.sandbox("SpawnPointMargin", 2)
+        AP.instance = nil
+    end
 
     T.section("AdminPanel：每個沙盒選項都能在面板上改（沒有小地圖時資源點那組除外）")
     -- 使用者 2026-10-12：「所有沙盒設定，管理面板都要有」；沒有小地圖時「可以判斷隱藏，或者顯示要裝小地圖MOD才有這功能」

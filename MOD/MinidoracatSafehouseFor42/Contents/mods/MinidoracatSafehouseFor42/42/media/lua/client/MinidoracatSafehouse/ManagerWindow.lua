@@ -343,7 +343,7 @@ function W:addWrapped(L, text, x, y, w, token, font)
 end
 
 local LABELS = { "Role", "Owner", "Location", "Source", "Slot", "Created", "Status", "ReleaseAt", "Idle", "Respawn", "Gap",
-    "FactionGap", "Roads", "Resources", "Number" }
+    "FactionGap", "Roads", "Resources", "Spawns", "Number" }
 
 function W:build()
     local UI, win = self.UI, self.win
@@ -425,6 +425,7 @@ function W:build()
     self.btnDetails = self:button(self.scroll, getText("IGUI_MSH_Manager_Details"), W.onDetails, self, "ghost")
     self.btnRedraw = self:button(self.scroll, "", W.onRedraw, self, nil, nil, 1)     -- 明示寬度：倒數不改寬
     self.btnUpgrade = self:button(self.scroll, getText("IGUI_MSH_Manager_Upgrade"), W.onUpgrade, self)
+    self.btnSpawnFix = self:button(self.scroll, getText("IGUI_MSH_Manager_SpawnFix"), W.onSpawnFix, self, "primary", nil, nil)
     self.btnRelease = self:button(self.scroll, getText("IGUI_MSH_Manager_Release"), W.onRelease, self, "danger")
     self.btnLeave = self:button(self.scroll, getText("IGUI_MSH_Manager_Leave"), W.onLeave, self, "danger")
     self.btnRespawnSet = self:button(self.scroll, getText("IGUI_MSH_Manager_RespawnSet"), W.onRespawnSet, self)
@@ -437,8 +438,8 @@ function W:build()
     self.btnInsure = self:button(self.scroll, getText("IGUI_MSH_Manager_Insure"), W.onInsure, self, nil, "coins")
     self.btnInsureCheck = self:button(self.scroll, getText("IGUI_MSH_Slots_CheckOrder"), W.onInsureCheck, self, "primary")
     self.ins = MW.insurePayer(self)
-    self.overviewWidgets = { self.btnDetails, self.btnRedraw, self.btnUpgrade, self.btnRelease, self.btnLeave, self.btnRespawnSet,
-        self.btnRespawnClear, self.idleHover, self.btnInsure, self.btnInsureCheck }
+    self.overviewWidgets = { self.btnDetails, self.btnRedraw, self.btnUpgrade, self.btnSpawnFix, self.btnRelease, self.btnLeave,
+        self.btnRespawnSet, self.btnRespawnClear, self.idleHover, self.btnInsure, self.btnInsureCheck }
     self.share = MSH.SharingPage.new(self, self.scroll)
     -- Esc／手把 B：分享頁有選取時先清掉選取（使用者 2026-10-20 核准批量修改），沒有才照框架的預設（收焦點框、關窗）
     win.onEscape = function() return self.tab == "share" and self.share:clearPicks() end
@@ -1079,11 +1080,21 @@ function W:layoutOverview(d, cw)
         end
         y = self:addWrapped(L, getText("IGUI_MSH_Manager_KnownLimits"), vx, y, vw, "textMuted")
     end
+    -- 壓到新角色出生點的保護區（伺服器 Claims C.spawnFixable，卡 #254）：提示；重新框選的時限內照常用〔重新框選〕
+    -- （提示也指向它），過了才給〔讓出出生點範圍〕（不限時、只能縮；伺服器 C.redrawTarget 在時限內走一般重畫）
+    local left = self:redrawLeft()
+    if a.spawnFix then
+        y = self:addWrapped(L, getText(left > 0 and "IGUI_MSH_Manager_SpawnWarnRedraw" or "IGUI_MSH_Manager_SpawnWarn"), 0, y, cw,
+            "warning", nil) + GAP
+    end
     y = y + GAP * 2
 
     -- 動作：重新框選倒數（固定寬：以 0 取代數字量寬，§10.9）
     local acts = {}
-    local left = self:redrawLeft()
+    if a.spawnFix and left <= 0 and MSH.CreatePanel then
+        self.btnSpawnFix:setEnabled(idle)
+        acts[#acts + 1] = self.btnSpawnFix
+    end
     if d.actorRole == "owner" and left > 0 and MSH.CreatePanel then
         local title = MW.redrawTitle(left, self.redrawsLeft)
         self.btnRedraw:setTitle(title)
@@ -1166,6 +1177,8 @@ function W:layoutLand(d, cw)
             or "IGUI_MSH_Manager_ResourcesMinimap")
     end
     y = self:infoRow(L, "Resources", res, y, vx, vw)
+    y = self:infoRow(L, "Spawns", cfg.avoidSpawnPoints and getText("IGUI_MSH_Manager_SpawnsValue", cfg.spawnPointMargin)
+        or getText("IGUI_MSH_Manager_Off"), y, vx, vw, nil)
     y = y + GAP
     if d.source == SRC.LEGACY then y = self:addWrapped(L, getText("IGUI_MSH_Manager_LegacyNote"), 0, y, cw, "textMuted") + GAP end
     if d.healthSummary == "SERVER_BLOCKED" then
@@ -1287,6 +1300,14 @@ function W.onRedraw(self)
     if d == nil then return end
     MW.openCreate({ mode = "redraw", claimId = d.claimId, revision = d.revision, tier = d.deedTier,
         source = d.source, rects = d.rects })
+end
+
+-- 讓出出生點保護區：同重新框選，從現在的各塊開始，建立面板改寫讓出的說明（CreatePanel opts.spawnFix）
+function W.onSpawnFix(self)
+    local d = self.detail
+    if d == nil then return end
+    MW.openCreate({ mode = "redraw", claimId = d.claimId, revision = d.revision, tier = d.deedTier,
+        source = d.source, rects = d.rects, spawnFix = true })
 end
 
 -- 用地契升級：建立面板的重新框選帶上最低的那張更高級地契，範圍從現在的各塊開始（不改範圍也能直接升級）

@@ -387,6 +387,7 @@ function AP.reload(P)
         AP.layoutPage(P, "rules")
     end)
     AP.loadForeign(P)
+    AP.loadSpawns(P)
     AP.pagerInvalidate(P.pager)
 end
 
@@ -406,6 +407,33 @@ function AP.loadForeign(P)
     end)
 end
 
+-- 出生點保護區的資料與壓到的屋（Spawns.lua adminSpawns）：讀不到時寫原因碼。只收最後一次送出的回覆（連按重新載入、
+-- 套用後重抓時，晚到的舊回覆不蓋掉新的）。P.spawnKey：送出時的開關與邊界（AP.onSandbox 比對）
+function AP.spawnKey()
+    local cfg = MSH.Settings.get()
+    return tostring(cfg.avoidSpawnPoints) .. "," .. tostring(cfg.spawnPointMargin)
+end
+
+function AP.loadSpawns(P)
+    local seq = (P.spawnsSeq or 0) + 1
+    P.spawnsSeq, P.spawnKey = seq, AP.spawnKey()
+    MSH.Client.send("adminSpawns", {}, function(res)
+        if P.spawnsSeq ~= seq then return end
+        P.spawns = res.ok and res or { error = res.code }
+        AP.layoutPage(P, "exclusions")
+    end, nil)
+end
+
+-- 沙盒同步（Client 事件 "sandbox"：任一位管理員套用、或伺服器檔被改）：開著的面板在出生點的開關或邊界變了時清掉舊清單
+-- 重抓，不能拿舊判定釋出（別的管理員改的也算）
+function AP.onSandbox()
+    local P = AP.instance
+    if not AP.visible(P) or P.spawnKey == nil or P.spawnKey == AP.spawnKey() then return end
+    P.spawns = nil
+    AP.loadSpawns(P)
+    AP.layoutPage(P, "exclusions")
+end
+
 -- 伺服器提示（Client 事件 "alert"）：多了原版屋就重抓原版安全屋頁；zones.json 套用了就重抓排除頁的區域個數。
 -- 清單有變時伺服器先推 zonesSync（AP.onZonesSync 已經重抓）才發 ZONES_RELOADED（Zones.lua take）：
 -- 正在抓、或手上已是公開清單那一版就不再送（只有錯誤解除、內容沒變時個數也沒變）
@@ -414,6 +442,7 @@ function AP.onAlert(a)
     if type(a) ~= "table" or not AP.visible(P) then return end
     if a.code == "FOREIGN_APPEARED" then
         AP.loadForeign(P)
+        AP.loadSpawns(P)
     elseif a.code == "ZONES_RELOADED" then
         if P.zonesLoading or (P.zones ~= nil and P.zonesError == nil and P.zonesRev == MSH.Client.zones.rev) then return end
         AP.loadZones(P)
@@ -1086,7 +1115,7 @@ function AP.onForeignTeleport(P, b)
     local r, ZL = b.internal, MSH.ZoneList
     if ZL == nil or not ZL.canTeleport() then return end
     local x, y = r.rect.x + math.floor(r.rect.w / 2), r.rect.y + math.floor(r.rect.h / 2)
-    ZL.sendTeleport(x, y)
+    ZL.sendTeleport(x, y, 0)
     AP.say(P, getText("IGUI_MSH_ZoneList_Teleported", AP.foreignName(r), x, y), "text")
 end
 
@@ -1107,6 +1136,7 @@ function AP.onForeignRelease(P, b)
                     AP.say(P, AP.codeText(res.code), "errorText")
                 end
                 AP.loadForeign(P)
+                AP.loadSpawns(P)
             end)
         end }))
 end
@@ -1481,7 +1511,8 @@ end
 
 function AP.layoutExclusions(P, pg)
     local F = pg.flow
-    local keys = { "AvoidRoads", "RoadMargin", "RoadKinds", "AvoidResources", "ResourceRule", "ResourceCats" }
+    local keys = { "AvoidRoads", "RoadMargin", "RoadKinds", "AvoidResources", "ResourceRule", "ResourceCats",
+        "AvoidSpawnPoints", "SpawnPointMargin" }
     local lw = AP.labelWidth(keys)
     F:text("h:roads", getText("IGUI_MSH_Admin_RoadsHead"), "text", UIFont.Medium)
     AP.formRow(pg, "AvoidRoads", lw, { AP.boolField(P, pg, "AvoidRoads") })
@@ -1507,7 +1538,62 @@ function AP.layoutExclusions(P, pg)
         F:text("ruleHelp", getText("Sandbox_MinidoracatSafehouse_ResourceRule_tooltip"), "textMuted")
         AP.formRow(pg, "ResourceCats", lw, AP.listField(P, pg, "ResourceCats", AP.categories(), Settings.DEFAULT_RESOURCE_CATS))
     end
+    AP.layoutSpawns(P, pg, lw)
     AP.layoutZones(P, pg)
+end
+
+-- ===== 新角色出生點的保護區（伺服器 Spawns.lua，卡 #254；服主 2026-12-10）=====
+-- 開關與邊界照沙盒；下面是伺服器讀到的出生點（沒收到時警告這項不擋）與壓到保護區的屋：本 MOD 的屋〔代為放棄〕同玩家頁
+-- （adminRelease，帶清單那一版的 revision），原版屋同原版安全屋頁（adminForeignRelease）；〔傳送〕送到出生點那格、那一層。
+-- 關掉這項時照樣列，管理員打開前就看得到會擋到誰
+function AP.layoutSpawns(P, pg, lw)
+    local F = pg.flow
+    F.y = F.y + K.GAP
+    F:text("h:spawns", getText("IGUI_MSH_Admin_SpawnsHead"), "text", UIFont.Medium)
+    AP.formRow(pg, "AvoidSpawnPoints", lw, { AP.boolField(P, pg, "AvoidSpawnPoints", nil, nil) })
+    AP.formRow(pg, "SpawnPointMargin", lw, { AP.numField(P, pg, "SpawnPointMargin", AP.fieldW("SpawnPointMargin", 52), nil) })
+    F:text("sp:hint", getText("IGUI_MSH_Admin_SpawnsHint"), "textMuted", nil)
+    local s = P.spawns
+    if s == nil then return F:text("sp:load", getText("IGUI_MSH_Admin_Loading"), "textMuted", nil) end
+    if s.error ~= nil then return F:text("sp:err", AP.codeText(s.error), "errorText", nil) end
+    if not s.ready then
+        return F:text("sp:missing", getText(s.fired and "IGUI_MSH_Admin_SpawnsEmpty" or "IGUI_MSH_Admin_SpawnsMissing"), "warning", nil)
+    end
+    if s.points > 0 then F:text("sp:count", getText("IGUI_MSH_Admin_SpawnsCount", s.points, s.buildings, s.outdoor), "textMuted", nil) end
+    if s.ini ~= nil then F:text("sp:ini", getText("IGUI_MSH_Admin_SpawnsIni", s.ini.x, s.ini.y, s.ini.z), "textMuted", nil) end
+    if s.bad > 0 then F:text("sp:bad", getText("IGUI_MSH_Admin_SpawnsBad", s.bad), "warning", nil) end
+    if #s.conflicts == 0 then return F:text("sp:none", getText("IGUI_MSH_Admin_SpawnsNoConflict"), "textMuted", nil) end
+    F:text("sp:n", getText("IGUI_MSH_Admin_SpawnsConflicts", #s.conflicts + s.more), "warning", nil)
+    local canTp = MSH.ZoneList ~= nil and MSH.ZoneList.canTeleport()
+    for i, r in ipairs(s.conflicts) do AP.spawnRow(P, F, i, r, canTp) end
+    if s.more > 0 then F:text("sp:more", getText("IGUI_MSH_Admin_SpawnsMore", s.more), "textMuted", nil) end
+    if not canTp then F:text("sp:tp", getText("IGUI_MSH_ZoneList_NoTeleport"), "textMuted", nil) end
+end
+
+function AP.spawnRow(P, F, i, r, canTp)
+    local k, mine = "sp" .. i, r.kind == "claim"
+    local tp = F:button(k .. "t", getText("IGUI_MSH_ZoneList_Teleport"), P, AP.onSpawnTeleport, nil)
+    local rel = F:button(k .. "r", getText("IGUI_MSH_Admin_ForceRelease"), P, AP.onSpawnRelease, "danger")
+    tp.internal, rel.internal, rel.owner = r, r, r.owner
+    tp:setEnabled(canTp)
+    rel:setEnabled(P.busy == nil)
+    local name = mine and getText("IGUI_MSH_Admin_SpawnClaim", r.claimId, r.owner, AP.lifeText(r.lifecycle))
+        or getText("IGUI_MSH_Admin_SpawnForeign", AP.foreignName(r))
+    F:row({ F:label(k, name, nil, nil), tp, rel }, nil)
+    F:text(k .. ":a", getText("IGUI_MSH_Admin_SpawnAt", r.point.x, r.point.y, r.point.z), "textMuted", nil)
+end
+
+-- 按鈕照列號重用（Flow:button 只在第一次建立時接回呼），同一列重抓後可能換了種類：按下時才照 kind 分派
+function AP.onSpawnRelease(P, b)
+    if b.internal.kind == "claim" then return AP.onRelease(P, b) end
+    return AP.onForeignRelease(P, b)
+end
+
+function AP.onSpawnTeleport(P, b)
+    local r, ZL = b.internal, MSH.ZoneList
+    if ZL == nil or not ZL.canTeleport() then return end
+    ZL.sendTeleport(r.point.x, r.point.y, r.point.z)
+    AP.say(P, getText("IGUI_MSH_Admin_SpawnTeleported", r.point.x, r.point.y), "text")
 end
 
 -- ===== 管理員區域：禁建區與道路豁免區（伺服器 Zones.lua；不看小地圖，一律顯示）=====
@@ -1568,6 +1654,11 @@ function AP.onApply(P)
             P.values = res.values or P.values
             AP.resync(P, pg.id)
             AP.say(P, getText("IGUI_MSH_Admin_Saved", n), "text")
+            -- 開關與邊界改了，衝突清單照新設定重抓；回覆前不留舊清單（不能拿舊判定釋出）
+            if changes.AvoidSpawnPoints ~= nil or changes.SpawnPointMargin ~= nil then
+                P.spawns = nil
+                AP.loadSpawns(P)
+            end
             AP.layoutPage(P, pg.id)
             return
         end
@@ -1704,6 +1795,7 @@ function AP.onRelease(P, b)
                 end
                 AP.pagerInvalidate(P.pager)
                 AP.loadClaims(P)
+                AP.loadSpawns(P)
             end)
         end }))
 end
@@ -1944,4 +2036,5 @@ if first then
     MSH.Client.on("alert", "adminPanel", function(a) MSH.AdminPanel.onAlert(a) end)
     MSH.Client.on("zones", "adminPanel", function(z) MSH.AdminPanel.onZonesSync(z) end)
     MSH.Client.on("login", "adminPanel", function() MSH.AdminPanel.onLogin() end)
+    MSH.Client.on("sandbox", "adminPanel", function() MSH.AdminPanel.onSandbox() end)
 end

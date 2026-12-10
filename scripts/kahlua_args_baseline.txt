@@ -165,6 +165,7 @@
 35	server/MinidoracatSafehouse/Sharing.lua|fail|1<2
 2	server/MinidoracatSafehouse/Sharing.lua|get|1<2
 1	server/MinidoracatSafehouse/Sharing.lua|hook|3<4
+3	server/MinidoracatSafehouse/Spawns.lua|get|1<2
 7	server/MinidoracatSafehouse/Storage.lua|fail|1<2
 4	server/MinidoracatSafehouse/Storage.lua|get|1<2
 1	server/MinidoracatSafehouse/Storage.lua|hook|3<4

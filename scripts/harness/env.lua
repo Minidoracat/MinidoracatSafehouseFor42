@@ -201,6 +201,7 @@ T.DEFAULT_OPTIONS = {
     SafehouseAllowRespawn = "false", AllowCoop = "false", SaveWorldEveryMinutes = "10",
     ChatStreams = "s,r,a,w,y,f,all", SafehousePreventsLootRespawn = "false",
     SledgehammerOnlyInSafehouse = "false", SafehouseDaySurvivedToClaim = "0",
+    SpawnPoint = "0,0,0",   -- ServerOptions.spawnPoint 預設（Spawns.iniBox）
 }
 function getServerOptions()
     return { getOption = function(_, name) return T.serverOptions[name] end }
@@ -822,6 +823,15 @@ function T.building(x, y, w, h, roomNames)
         function r:contains(px, py) return px >= self.x and py >= self.y and px < self.x + self.w and py < self.y + self.h end
         function r:isEmptyOutside() return string.lower(self.name) == "emptyoutside" end
         function r:isUserDefined() return self.userDefined == true end
+        -- RoomDef.java:225（RoomRect getX/getY/getW/getH :523-545）；r.rects 可覆寫成多塊，預設一塊＝房間本身
+        function r:getRects()
+            local out = {}
+            for i, q in ipairs(self.rects or { { x = self.x, y = self.y, w = self.w, h = self.h } }) do
+                out[i] = { getX = function() return q.x end, getY = function() return q.y end,
+                    getW = function() return q.w end, getH = function() return q.h end }
+            end
+            return T.javaList(out)
+        end
         b.rooms[#b.rooms + 1] = r
         T.rooms[#T.rooms + 1] = r
     end
@@ -837,6 +847,30 @@ function getWorld()
                         if r.x < x + w and x < r.x + r.w and r.y < y + h and y < r.y + r.h then list:add(r) end
                     end
                     return list
+                end,
+                -- IsoMetaGrid.java:1369 → IsoMetaChunk：getRoomsIntersecting(:346-359，所有樓層）、getEmptyOutsideAt(:301-310）。
+                -- 假的整張地圖當一個 chunk（Spawns.buildingOf 只查 1×1）
+                getChunkDataFromTile = function(_, tx, ty)
+                    T.chunkReads = (T.chunkReads or 0) + 1
+                    return {
+                        -- RoomDef.intersects 逐塊比（RoomDef.java:94-103）：L 形房間缺角的格子不算在房間裡
+                        getRoomsIntersecting = function(_, x, y, w, h, list)
+                            for _, r in ipairs(T.rooms) do
+                                for _, q in ipairs(r.rects or { r }) do
+                                    if q.x < x + w and x < q.x + q.w and q.y < y + h and y < q.y + q.h then
+                                        list:add(r)
+                                        break
+                                    end
+                                end
+                            end
+                        end,
+                        getEmptyOutsideAt = function(_, x, y, z)
+                            for _, r in ipairs(T.rooms) do
+                                if r:isEmptyOutside() and r.z == z and r:contains(x, y) then return r end
+                            end
+                            return nil
+                        end,
+                    }
                 end,
             }
         end,

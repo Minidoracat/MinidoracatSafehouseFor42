@@ -118,6 +118,8 @@ MSH.CODE = {
     REDRAW_CLOSED = "REDRAW_CLOSED",
     -- 用地契升級：只能換比這間高的等級
     TIER_NOT_HIGHER = "TIER_NOT_HIGHER",
+    -- 新角色出生點的保護區（server Spawns.lua，卡 #254）：範圍壓到保護區；壓到保護區的舊屋讓出時新範圍超出舊範圍
+    SPAWN_POINT = "SPAWN_POINT", SPAWN_FIX_GROW = "SPAWN_FIX_GROW",
     -- 放棄與收斂
     RELEASE_FAILED = "RELEASE_FAILED",
     -- 管理員
@@ -397,6 +399,33 @@ function Rect.listContains(rects, x, y, d)
         if Rect.containsPoint(r, x, y, d) then return true end
     end
     return false
+end
+
+-- 範圍 p 的每一格都在 rects 的聯集內。rects 可能互相重疊（管理員 rebind 回來的孤兒），不能用交集面積相加：
+-- 座標壓縮，p 照各塊的邊切成小格，每個小格的左上角在某一塊裡就整格被蓋住。讓出出生點範圍用（伺服器 Claims、建立面板）
+function Rect.inside(p, rects)
+    local x1, y1 = p.x + p.w, p.y + p.h
+    local xs, ys = { p.x }, { p.y }
+    for _, r in ipairs(rects) do
+        if r.x > p.x and r.x < x1 then xs[#xs + 1] = r.x end
+        if r.x + r.w > p.x and r.x + r.w < x1 then xs[#xs + 1] = r.x + r.w end
+        if r.y > p.y and r.y < y1 then ys[#ys + 1] = r.y end
+        if r.y + r.h > p.y and r.y + r.h < y1 then ys[#ys + 1] = r.y + r.h end
+    end
+    for _, x in ipairs(xs) do
+        for _, y in ipairs(ys) do
+            if not Rect.listContains(rects, x, y, nil) then return false end
+        end
+    end
+    return true
+end
+
+-- list 的每一塊都在 rects 的聯集內
+function Rect.listInside(list, rects)
+    for _, p in ipairs(list) do
+        if not Rect.inside(p, rects) then return false end
+    end
+    return true
 end
 
 -- "x,y,w,h;x,y,w,h"（audit 與 log）

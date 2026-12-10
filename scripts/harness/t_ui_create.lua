@@ -759,6 +759,22 @@ return function(T)
     P.close(vm)
     check(next((tw.lit(0))) == nil, "關掉面板：地上的框選跟著收掉")
 
+    T.section("建立面板：讓出出生點範圍只能縮（客戶端也守，審查第 2 輪）")
+    do
+        local fm = P.newModel({ mode = "redraw", claimId = 501, revision = 4, spawnFix = true,
+            rects = { { x = 100, y = 100, w = 10, h = 10 } } })
+        P.previewBusy, P.previewDoneAt = false, nil
+        fm.phase, fm.rects = P.PREVIEW, { { x = 100, y = 100, w = 11, h = 10 } }
+        local n = #sentOf("preview")
+        P.schedulePreview(fm, T.now)
+        check(#sentOf("preview") == n and fm.failCode == "SPAWN_FIX_GROW" and fm.pass == false and fm.rangeBad
+            and not P.previewBusy, "超出原本的範圍：不送預檢，直接標 SPAWN_FIX_GROW、範圍標紅")
+        fm.rects = { { x = 102, y = 100, w = 8, h = 10 } }
+        P.schedulePreview(fm, T.now)
+        check(#sentOf("preview") == n + 1 and fm.failCode == nil, "縮在原本範圍內：照常送預檢")
+        P.previewBusy, P.previewDoneAt = false, nil
+    end
+
     T.section("建立面板：從管理視窗開的，關掉時開回管理視窗（使用者 2026-10-12）")
     local DEED2 = "MinidoracatSafehouse.Deed2"
     local n0 = #opened
@@ -793,7 +809,11 @@ return function(T)
     P.close(um)
     um = P.open({ mode = "redraw", claimId = 3, revision = 4, tier = 1, source = "deed",
         rects = { { x = 10, y = 10, w = 8, h = 8 } } })
-    check(um.view.btn.create.title == "IGUI_MSH_Create_RedrawBtn", "一般重新框選照舊寫〔改用這個範圍〕")
+    check(um.view.btn.create.title == "IGUI_MSH_Create_RedrawBtn" and um.view.maxSide ~= nil, "一般重新框選照舊寫〔改用這個範圍〕、照等級上限畫")
+    P.close(um)
+    um = P.open({ mode = "redraw", claimId = 3, revision = 4, tier = 1, source = "legacy", spawnFix = true,
+        rects = { { x = 10, y = 10, w = 8, h = 8 } } })
+    check(um.view.maxSide == nil and um.view.maxArea == nil, "讓出出生點範圍：不套等級大小上限（只能縮在原範圍內）")
     P.close(um)
 
     T.section("建立面板：這次遊戲拖過的位置，下次照那裡開（使用者 2026-10-13）")

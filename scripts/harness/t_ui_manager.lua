@@ -1059,6 +1059,43 @@ return function(T)
         and upOpts.deedType == "MinidoracatSafehouse.Deed2" and upOpts.rects and upOpts.rects[1].w == 10,
         "按下：開建立面板的重新框選，帶這間的等級、範圍與最低那張更高級地契")
 
+    T.section("ManagerWindow：壓到出生點保護區的〔讓出出生點範圍〕（卡 #254）")
+    local function showFix(actions)
+        if rw.selectedId ~= 501 then rw:select(501) end
+        rw:loadDetail()
+        local req = T.clientSent[#T.clientSent]
+        T.fire("OnServerCommand", MSH.MODULE, "result", { command = "detail", requestId = req.args.requestId, ok = true,
+            code = "OK", claimId = 501, revision = 4, title = "house 1", rects = { { x = 100, y = 100, w = 10, h = 10 } },
+            actorRole = "owner", bits = MSH.SHARE_ALL, lifecycle = "active", healthSummary = "PROTECTED",
+            source = "legacy", actions = actions })
+        return rw.btnSpawnFix.visible
+    end
+    check(not showFix({}), "伺服器沒給 spawnFix：不顯示")
+    do
+        local function warnKey()
+            for _, r in ipairs(rw.lines.rows) do
+                if string.find(r.text, "^IGUI_MSH_Manager_SpawnWarn") then return r.text end
+            end
+            return nil
+        end
+        check(showFix({ spawnFix = true }) and rw.btnSpawnFix:isEnabled() and warnKey() == "IGUI_MSH_Manager_SpawnWarn",
+            "spawnFix：重新框選時限過了也顯示、可按，提示指向〔讓出出生點範圍〕")
+        check(not showFix({ spawnFix = true, redrawRemainingMs = 600000, redrawsLeft = 3 }) and rw.btnRedraw.visible
+            and warnKey() == "IGUI_MSH_Manager_SpawnWarnRedraw",
+            "spawnFix 但還在重新框選時限內：只給〔重新框選〕、提示也指向它（伺服器時限內走一般重畫、不驗子集）")
+    end
+    showFix({ spawnFix = true })
+    local fixOpts
+    MSH.ManagerWindow.openCreate = function(o) fixOpts = o end
+    rw.btnSpawnFix.onClick(rw)
+    MSH.ManagerWindow.openCreate = realOpenCreate
+    check(fixOpts and fixOpts.mode == "redraw" and fixOpts.spawnFix == true and fixOpts.claimId == 501 and fixOpts.revision == 4
+        and fixOpts.deedType == nil and fixOpts.rects[1].w == 10, "按下：開重新框選、帶 spawnFix、不帶地契、從現在的範圍開始")
+    local CPm = MSH.CreatePanel.newModel({ mode = "redraw", claimId = 501, revision = 4, rects = fixOpts.rects, spawnFix = true })
+    check(CPm.spawnFix == true and MSH.CreatePanel.redrawHint(CPm) == "IGUI_MSH_Create_SpawnFixHint"
+        and MSH.CreatePanel.redrawHint(MSH.CreatePanel.newModel({ mode = "redraw", claimId = 501 })) == "IGUI_MSH_Create_RedrawHint",
+        "建立面板：讓出時說明換成讓出出生點範圍，一般重新框選照舊")
+
     T.section("ManagerWindow：閒置收回倒數、滑鼠提示與〔延長保留〕（使用者 2026-10-14）")
     local UIv, realGetText2, savedEco = MinidoracatUI.v1, getText, MinidoracatEconomy
     local realShow = UIv.Dialog.show

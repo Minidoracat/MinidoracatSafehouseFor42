@@ -82,6 +82,9 @@ local OPTIONS = {
     { key = "AvoidResources", type = "bool", default = true },
     { key = "ResourceRule", type = "enum", values = 2, default = S.RULE.MINIMAP },
     { key = "ResourceCats", type = "string", default = "" },
+    -- 新角色出生點的保護區（卡 #254，服主 2026-12-10）：出生建築的室內房間往外 SpawnPointMargin 格內不能宣告（server Spawns.lua）
+    { key = "AvoidSpawnPoints", type = "bool", default = true },
+    { key = "SpawnPointMargin", type = "int", min = 0, max = 16, default = 2 },
     { key = "TiersEnabled", type = "int", min = 1, max = 8, default = 3 },
 }
 for n = 1, MSH.MAX_TIER do
@@ -234,6 +237,8 @@ function S.get()
         roadMargin = raw.RoadMargin,
         avoidResources = raw.AvoidResources,
         resourceRule = raw.ResourceRule,
+        avoidSpawnPoints = raw.AvoidSpawnPoints,
+        spawnPointMargin = raw.SpawnPointMargin,
         tiersEnabled = raw.TiersEnabled,
         tiers = {},
         raw = raw,

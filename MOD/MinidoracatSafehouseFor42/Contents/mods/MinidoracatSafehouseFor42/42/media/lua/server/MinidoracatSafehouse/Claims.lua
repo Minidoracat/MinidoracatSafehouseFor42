@@ -96,13 +96,30 @@ end
 
 -- 大小看整間：外框邊長與各塊面積總和（使用者 2026-10-11 裁定：多塊不會比方形拿到更多地）。
 -- 超過時記 v.badSize，預檢略過逐格掃地圖的檢查（C.STEPS scan）
+-- 讓出出生點保護區（v.spawnFix）不看大小：新範圍在舊範圍內時（v.giveWay）legacy 的舊屋可能本來就超過 1 級上限；
+-- 不在舊範圍內時 C.checkSpawnFix 已回 SPAWN_FIX_GROW 並記 v.badSize
 function C.checkSize(v)
+    if v.spawnFix then return nil end
     local maxSide, maxArea = MSH.Settings.sizeLimit(v.cfg, v.source, v.tier)
     local b = Rect.bounds(v.rects)
     if b.w > maxSide or b.h > maxSide or Rect.listArea(v.rects) > maxArea then
         v.badSize = true
         return CODE.TOO_BIG, { maxSide = maxSide, maxArea = maxArea }
     end
+    return nil
+end
+
+-- 壓到出生點保護區的屋讓出（C.redrawTarget 給的 v.spawnFix）：不限時、不限次數，但新範圍每一格都要在舊範圍內
+-- （服主 2026-12-10 決定 3）；還壓不壓到保護區由後面的 spawn 照常檢查。在舊範圍內（v.giveWay）時不再看大小、間距、
+-- 道路、資源點、禁建區：子集不會多出違規，legacy 接管屋當初也沒套這些規則（不放寬的話很多屋怎麼縮都過不了）。
+-- 不在舊範圍內記 v.badSize：預檢不為它逐格掃地圖
+function C.checkSpawnFix(v)
+    if not v.spawnFix then return nil end
+    if not Rect.listInside(v.rects, v.old.rects) then
+        v.badSize = true
+        return CODE.SPAWN_FIX_GROW
+    end
+    v.giveWay = true
     return nil
 end
 
@@ -215,7 +232,7 @@ function C.checkOverlap(v)
         for _, p in ipairs(v.rects) do
             if Rect.overlaps(p, rect, 0) then return true end
         end
-        if close == nil then
+        if close == nil and not v.giveWay then
             local gap = gapOf(owner)
             if gap > 0 then
                 for _, p in ipairs(v.rects) do
@@ -283,6 +300,15 @@ function C.hasZones()
     return MSH.Zones ~= nil and MSH.Zones.any()
 end
 
+-- 新角色出生點的保護區（Spawns.lua）：關掉或讀不到出生點時整組不跑、預檢也不列（服主 2026-12-10 決定 2）
+function C.checkSpawn(v)
+    return MSH.Spawns.hit(v.rects, v.cfg)
+end
+
+function C.hasSpawns(v)
+    return MSH.Spawns ~= nil and v.cfg.avoidSpawnPoints and MSH.Spawns.ready()
+end
+
 -- 已重畫次數；手改壞的值當 0
 function C.redraws(rec)
     return MSH.isInt(rec.redraws) and rec.redraws or 0
@@ -329,6 +355,7 @@ C.STEPS = {
     { name = "onsite", fn = C.checkOnSite },
     { name = "deed", fn = C.checkDeed },
     { name = "size", fn = C.checkShape },
+    { name = "size", fn = C.checkSpawnFix },
     { name = "size", fn = C.checkSize, needsTier = true },
     { name = "overlap", fn = C.checkOnlineId },
     { name = "quota", fn = C.checkQuota, needsTier = true },
@@ -336,6 +363,7 @@ C.STEPS = {
     { name = "overlap", fn = C.checkOverlap },
     { name = "occupancy", fn = C.checkOccupancy },
     { name = "zones", fn = C.checkZones, scan = true, active = C.hasZones },
+    { name = "spawn", fn = C.checkSpawn, active = C.hasSpawns },
     { name = "roads", fn = C.checkRoads, scan = true },
     { name = "resources", fn = C.checkResources, scan = true },
     { name = "quota", fn = C.checkCapacity, needsTier = true },
@@ -346,7 +374,7 @@ function C.validate(v, collect)
     local byName = {}
     for _, s in ipairs(C.STEPS) do
         local skip = (s.needsTier and v.tier == nil)
-            or (s.scan and (v.tier == nil or v.badDeed or v.badShape or v.badSize))
+            or (s.scan and (v.tier == nil or v.badDeed or v.badShape or v.badSize or v.giveWay))
         if not skip and (s.active == nil or s.active(v)) then
             local code, detail = s.fn(v)
             if collect == nil then
@@ -516,13 +544,19 @@ function C.redrawRemainingMs(rec, cfg, now)
 end
 
 -- 重新框選的對象：自己的、active、不是 legacy、還在 RedrawMinutes 內、重畫次數未滿（§7.6）。
+-- 過了時限或次數、但這間壓到出生點保護區（含 legacy）：照樣可以，第三個回傳值 true＝只能讓出（C.checkSpawnFix）。
 -- 帶 deedType＝用地契升級：只要自己的、active；不看時限與次數（每次都扣一張更高級的地契，次數有上限）
 function C.redrawTarget(ctx, cfg)
     if ctx.args.deedType ~= nil then return C.owned(ctx, ACTIVE) end
     local rec, code = C.owned(ctx, nil)
     if rec == nil then return nil, code end
-    if C.redrawRemainingMs(rec, cfg, ctx.now) <= 0 then return nil, CODE.REDRAW_CLOSED end
-    return rec
+    if C.redrawRemainingMs(rec, cfg, ctx.now) > 0 then return rec end
+    if C.spawnFixable(rec, cfg) then return rec, nil, true end
+    return nil, CODE.REDRAW_CLOSED
+end
+
+function C.spawnFixable(rec, cfg)
+    return rec.lifecycle == LC.ACTIVE and MSH.Spawns ~= nil and MSH.Spawns.conflictOf(rec, cfg) == true
 end
 
 -- 新原生（每塊一個）→ 升級的地契 → 放棄舊屋（送出先收在 sends）→ 新紀錄
@@ -612,10 +646,11 @@ end
 
 function C.redraw(ctx)
     local cfg = MSH.Settings.get()
-    local old, code = C.redrawTarget(ctx, cfg)
+    local old, code, fix = C.redrawTarget(ctx, cfg)
     if old == nil then return S.fail(code) end
     local v = C.newCheck(ctx, cfg, ctx.args.rects, ctx.args.deedType)
     C.useOld(v, old)
+    v.spawnFix = fix
     local detail
     code, detail = C.validate(v)
     if code then return S.fail(code, detail) end
@@ -648,9 +683,10 @@ function C.preview(ctx)
     local cfg = MSH.Settings.get()
     local v = C.newCheck(ctx, cfg, a.rects, a.deedType, nil)
     if a.claimId ~= nil then
-        local old, code = C.redrawTarget(ctx, cfg)
+        local old, code, fix = C.redrawTarget(ctx, cfg)
         if old == nil then return S.fail(code) end
         C.useOld(v, old)
+        v.spawnFix = fix
     end
     local checks = {}
     C.validate(v, checks)
@@ -775,6 +811,8 @@ function C.detail(ctx)
             canRename = owner and active,
             redrawRemainingMs = owner and C.redrawRemainingMs(rec, cfg, ctx.now) or 0,
             redrawsLeft = owner and C.redrawsLeft(rec, cfg) or nil,
+            -- 壓到出生點保護區：屋主可以不限時重新框選讓出（C.redrawTarget）
+            spawnFix = owner and C.spawnFixable(rec, cfg),
             -- 和 Sharing 的 ACL 一致：屋主或帶 MANAGE 的成員；陣營分享與恢復只限屋主
             canManageShares = active and (owner or MSH.hasBit(bits, MSH.SHARE.MANAGE)),
             canShareFaction = owner and active and cfg.allowFactionShare,

@@ -84,6 +84,12 @@ option MinidoracatSafehouse.ResourceRule
 option MinidoracatSafehouse.ResourceCats
 {type = string, default = , page = MinidoracatSafehouse, translation = MinidoracatSafehouse_ResourceCats,}
 
+option MinidoracatSafehouse.AvoidSpawnPoints
+{type = boolean, default = true, page = MinidoracatSafehouse, translation = MinidoracatSafehouse_AvoidSpawnPoints,}
+
+option MinidoracatSafehouse.SpawnPointMargin
+{type = integer, min = 0, max = 16, default = 2, page = MinidoracatSafehouse, translation = MinidoracatSafehouse_SpawnPointMargin,}
+
 option MinidoracatSafehouse.TiersEnabled
 {type = integer, min = 1, max = 8, default = 3, page = MinidoracatSafehouse, translation = MinidoracatSafehouse_TiersEnabled,}
 

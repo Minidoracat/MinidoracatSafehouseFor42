@@ -106,6 +106,9 @@ function P.newModel(opts, playerNum)
         m.claimId, m.revision, m.tier = opts.claimId, opts.revision, opts.tier
         m.source = opts.source == SRC.FREE and SRC.FREE or SRC.DEED
         if type(opts.rects) == "table" and #opts.rects > 0 then m.initRects = MSH.Rect.copyList(opts.rects) end
+        -- 讓出出生點保護區（管理視窗〔讓出出生點範圍〕）：換說明、不套等級大小上限（legacy 舊屋可能本來就超過）；
+        -- 只能縮由伺服器 C.checkSpawnFix 判
+        m.spawnFix = opts.spawnFix == true
         -- 帶 deedType＝用地契升級：只能選比舊屋高的等級
         if opts.deedType ~= nil then
             m.upgradeFrom = opts.tier
@@ -115,6 +118,10 @@ function P.newModel(opts, playerNum)
         P.pickDeed(m, opts.deedType)
     end
     return m
+end
+
+function P.redrawHint(m)
+    return getText(m.spawnFix and "IGUI_MSH_Create_SpawnFixHint" or "IGUI_MSH_Create_RedrawHint")
 end
 
 -- 換用另一級地契（只在 idle）
@@ -218,11 +225,11 @@ end
 
 -- rangeBad：範圍本身就是問題（太大，沒有座標可指）時範圍改畫錯誤色；其餘範圍維持 accent、只標出問題格
 function P.collectMarks(m)
-    local marks, bad = {}, m.failCode == CODE.TOO_BIG
+    local marks, bad = {}, m.failCode == CODE.TOO_BIG or m.failCode == CODE.SPAWN_FIX_GROW
     for _, c in ipairs(m.checks or {}) do
         if c.ok == false then
             addMark(marks, c)
-            if c.code == CODE.TOO_BIG then bad = true end
+            if c.code == CODE.TOO_BIG or c.code == CODE.SPAWN_FIX_GROW then bad = true end
         end
     end
     if m.failCode ~= nil then addMark(marks, m.failDetail) end
@@ -249,6 +256,15 @@ end
 function P.pump(m, now)
     if not (m.previewWant and m.phase == P.PREVIEW) or P.previewBusy then return end
     if P.previewDoneAt ~= nil and now - P.previewDoneAt < P.PREVIEW_GAP_MS then return end
+    -- 讓出：超出原本的範圍就不送（伺服器在重新框選時限內走一般重畫、不驗子集；管理員線上延長時限時，按〔讓出〕
+    -- 開的面板仍要守住「只能縮」）
+    if m.spawnFix and m.initRects ~= nil and not MSH.Rect.listInside(m.rects, m.initRects) then
+        m.previewWant = false
+        m.checks, m.pass, m.failCode, m.failDetail = {}, false, CODE.SPAWN_FIX_GROW, { code = CODE.SPAWN_FIX_GROW }
+        P.collectMarks(m)
+        changed(m)
+        return
+    end
     m.previewWant, P.previewBusy = false, true
     -- 重新框選沒有 deedType；用地契升級才帶
     local args = { rects = MSH.Rect.copyList(m.rects), deedType = m.deedType }
@@ -624,7 +640,7 @@ local function layoutIdle(v, y, list)
         y = para(v, getText("IGUI_MSH_Create_UpgradeHint"), "textMuted", nil, y)
     elseif m.mode == "redraw" then
         if m.tier ~= nil then y = para(v, getText("IGUI_MSH_Create_Tier", tostring(m.tier)), "text", nil, y) end
-        y = para(v, getText("IGUI_MSH_Create_RedrawHint"), "textMuted", nil, y)
+        y = para(v, P.redrawHint(m), "textMuted", nil, y)
     elseif m.source == SRC.FREE then
         y = para(v, getText("IGUI_MSH_Create_Free"), "text", nil, y)
     elseif m.tier ~= nil then
@@ -685,7 +701,7 @@ local function layoutSelecting(v, y, list)
     if s.tool == Sel.WALK then hint = "IGUI_MSH_Select_WalkHint" elseif joy then hint = "IGUI_MSH_Select_DragHintJoypad" end
     y = para(v, getText(hint), "textMuted", nil, y)
     if m.mode == "redraw" then
-        y = para(v, getText(m.upgradeFrom and "IGUI_MSH_Create_UpgradeHint" or "IGUI_MSH_Create_RedrawHint"), "textMuted", nil, y)
+        y = para(v, m.upgradeFrom and getText("IGUI_MSH_Create_UpgradeHint") or P.redrawHint(m), "textMuted", nil, y)
     end
     local res = Sel.result(s)
     local bad = res.err ~= nil and res.err ~= "EMPTY"
@@ -705,10 +721,11 @@ local function layoutSelecting(v, y, list)
         y = para(v, getText("IGUI_MSH_Select_PieceLimit", max), "textMuted", nil, y)
     end
     if bad then y = para(v, getText("IGUI_MSH_Select_Err_" .. res.err, max), "errorText", "warning", y) end
-    -- 外框超過 Settings.loadSide、又在上限內：先提醒要站在範圍中間（使用者 2026-11-08）。只有開著避開道路時預檢才逐格讀地圖
+    -- 外框超過 Settings.loadSide、又在上限內：先提醒要站在範圍中間（使用者 2026-11-08）。只有開著避開道路時預檢才逐格讀地圖；
+    -- 讓出出生點範圍時伺服器不掃道路（Claims checkSpawnFix），不提醒
     local cfg = MSH.Settings.get()
     local edge = MSH.Settings.loadSide(cfg.roadMargin)
-    if res.err == nil and not v.over and (res.w > edge or res.h > edge) and cfg.avoidRoads then
+    if res.err == nil and not v.over and (res.w > edge or res.h > edge) and cfg.avoidRoads and not m.spawnFix then
         y = para(v, getText("IGUI_MSH_Select_BigWarn", tostring(edge), getText("IGUI_MSH_Select_Done"),
             getText(confirmKey(m))), "warning", "warning", y)
     end
@@ -846,7 +863,7 @@ local function layoutConfirm(v, y, list, busy)
         y = para(v, getText("IGUI_MSH_Create_UpgradeFrees", tostring(m.upgradeFrom)), "textMuted", nil, y)
     elseif m.mode == "redraw" then
         y = para(v, getText("IGUI_MSH_Create_RedrawSource"), "text", nil, y)
-        y = para(v, getText("IGUI_MSH_Create_RedrawHint"), "textMuted", nil, y)
+        y = para(v, P.redrawHint(m), "textMuted", nil, y)
     elseif m.source == SRC.FREE then
         y = para(v, getText("IGUI_MSH_Create_SourceFree"), "text", nil, y)
     else
@@ -900,7 +917,7 @@ function V.layout(v)
     v.lines = {}
     v.sizeY = nil
     v.maxSide, v.maxArea = nil, nil
-    if m.tier ~= nil then v.maxSide, v.maxArea = MSH.Settings.sizeLimit(MSH.Settings.get(), m.source, m.tier) end
+    if m.tier ~= nil and not m.spawnFix then v.maxSide, v.maxArea = MSH.Settings.sizeLimit(MSH.Settings.get(), m.source, m.tier) end
     local list, y = {}, PAD
     if m.phase == P.IDLE then y = layoutIdle(v, y, list)
     elseif m.phase == P.SELECTING then y = layoutSelecting(v, y, list)

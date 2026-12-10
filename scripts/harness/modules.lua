@@ -15,6 +15,7 @@ return {
     { dir = "server", name = "MinidoracatSafehouse/Exclusions" },
     { dir = "server", name = "MinidoracatSafehouse/Json" },
     { dir = "server", name = "MinidoracatSafehouse/Zones" },
+    { dir = "server", name = "MinidoracatSafehouse/Spawns" },
     { dir = "server", name = "MinidoracatSafehouse/Claims" },
     { dir = "server", name = "MinidoracatSafehouse/Reconcile" },
     { dir = "server", name = "MinidoracatSafehouse/Migration" },
