@@ -723,7 +723,7 @@
     "IGUI_MSH_Vehicle_Blocked": "Vous ne pouvez pas entrer dans cet abri, même en véhicule.",
     "IGUI_MSH_Vehicle_BlockedRider": "Quelqu'un dans ce véhicule ne peut pas entrer dans cet abri : le véhicule ne peut pas y aller.",
     "IGUI_MSH_Ladder_Blocked": "Vous ne pouvez pas entrer dans cet abri, même par une échelle.",
-    "IGUI_MSH_WhatsNew": "Les abris ne peuvent plus couvrir les maisons où apparaissent les nouveaux personnages. Si le vôtre en couvre une, utilisez « Céder la zone d'apparition ».",
+    "IGUI_MSH_WhatsNew": "Les abris ne peuvent plus couvrir les maisons d'apparition des nouveaux personnages. Sinon, utilisez « Céder la zone d'apparition ».",
     "IGUI_MSH_Code_Generic": "Le serveur a refusé la demande (%1).",
     "IGUI_MSH_Alert_Title": "Abri",
     "IGUI_MSH_Alert_Generic": "Avis du serveur sur les abris : %1",
