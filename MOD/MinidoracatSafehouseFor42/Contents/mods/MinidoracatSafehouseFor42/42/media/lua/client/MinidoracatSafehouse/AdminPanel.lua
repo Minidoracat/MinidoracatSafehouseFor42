@@ -667,10 +667,24 @@ function AP.layoutBar(P)
     F:finish()
 end
 
-function AP.onReload(P)
+function AP.doReload(P)
     if P.busy then return end
     AP.say(P, nil)
     AP.reload(P)
+end
+
+-- 重抓會把有〔套用變更〕的各頁改回伺服器值（AP.resync）：還有沒套用的先問（2026-12-12 使用者照建議）
+function AP.onReload(P)
+    if P.busy then return end
+    if P.dirty then AP.updatePending(P) end
+    local n = 0
+    for id in pairs(AP.APPLY) do n = n + (P.pages[id].pending or 0) end
+    if n == 0 then return AP.doReload(P) end
+    P.UI.Dialog.show(MSH.Client.windowOpts(P.UI, { title = getText("IGUI_MSH_Admin_ReloadConfirm"), theme = P.theme,
+        danger = true,
+        text = getText("IGUI_MSH_Admin_ReloadDiscard", n),
+        confirmText = getText("IGUI_MSH_Admin_Reload"), cancelText = getText("UI_Cancel"),
+        onResult = function(ok) if ok then AP.doReload(P) end end }))
 end
 
 -- mutation：一次一筆；10 秒沒回覆先說「等候中」，伺服器結果快取過期還沒回就說結果未知、請重新載入確認

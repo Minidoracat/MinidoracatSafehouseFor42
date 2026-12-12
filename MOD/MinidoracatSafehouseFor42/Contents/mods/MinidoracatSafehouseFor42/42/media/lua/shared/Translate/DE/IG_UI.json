@@ -17,6 +17,8 @@
     "IGUI_MSH_Admin_CardIdle": "Unbesuchte Safehouses",
     "IGUI_MSH_Admin_Apply": "Übernehmen",
     "IGUI_MSH_Admin_Reload": "Neu laden",
+    "IGUI_MSH_Admin_ReloadConfirm": "Nicht übernommene Änderungen verwerfen?",
+    "IGUI_MSH_Admin_ReloadDiscard": "Nicht übernommene Änderungen: %1. Beim Neuladen werden alle Seiten auf die aktuellen Serverwerte zurückgesetzt und diese Änderungen gehen verloren.",
     "IGUI_MSH_Admin_Busy": "Wird bearbeitet …",
     "IGUI_MSH_Admin_Loading": "Lädt …",
     "IGUI_MSH_Admin_Waiting": "Noch keine Antwort vom Server; warte weiter auf das Ergebnis.",

@@ -1412,6 +1412,14 @@ return function(T)
         AP.onTick()
         check(s.craft ~= nil and PD.pages.deeds.pending == 1 and tabOf(PD, "deeds") == "IGUI_MSH_Admin_TabDirty",
             "地契頁只切製作難度：下一個 tick 地契頁籤也加記號、寫未套用 1 項（2026-12-12 評審）")
+        s.n, fw.dialog = countCmd("adminOptions"), nil
+        fw.click(bar.reload)
+        check(fw.dialog ~= nil and fw.dialog.title == "IGUI_MSH_Admin_ReloadConfirm" and countCmd("adminOptions") == s.n,
+            "有未套用的變更時按〔重新載入〕：先問、還沒重抓（2026-12-12 使用者照建議）")
+        fw.dialog.onResult(false)
+        check(countCmd("adminOptions") == s.n and PD.pages.deeds.pending == 1, "取消：不重抓、草稿留著")
+        fw.dialog.onResult(true)
+        check(countCmd("adminOptions") == s.n + 1, "確定：才重抓")
         AP.instance = nil
     end
 

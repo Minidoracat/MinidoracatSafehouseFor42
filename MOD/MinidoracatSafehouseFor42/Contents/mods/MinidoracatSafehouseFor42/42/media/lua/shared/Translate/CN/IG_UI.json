@@ -17,6 +17,8 @@
     "IGUI_MSH_Admin_CardIdle": "闲置收回",
     "IGUI_MSH_Admin_Apply": "应用变更",
     "IGUI_MSH_Admin_Reload": "重新加载",
+    "IGUI_MSH_Admin_ReloadConfirm": "放弃未应用的更改？",
+    "IGUI_MSH_Admin_ReloadDiscard": "还有 %1 项更改没有应用。重新加载会把各页改回服务器当前的值，这些更改会丢失。",
     "IGUI_MSH_Admin_Busy": "处理中...",
     "IGUI_MSH_Admin_Loading": "加载中...",
     "IGUI_MSH_Admin_Waiting": "服务器还没回复，仍在等待结果。",

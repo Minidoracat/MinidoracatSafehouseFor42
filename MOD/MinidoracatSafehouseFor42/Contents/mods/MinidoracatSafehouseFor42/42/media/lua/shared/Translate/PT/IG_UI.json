@@ -17,6 +17,8 @@
     "IGUI_MSH_Admin_CardIdle": "Bases sem visitas",
     "IGUI_MSH_Admin_Apply": "Aplicar alterações",
     "IGUI_MSH_Admin_Reload": "Recarregar",
+    "IGUI_MSH_Admin_ReloadConfirm": "Descartar as alterações não aplicadas?",
+    "IGUI_MSH_Admin_ReloadDiscard": "Alterações não aplicadas: %1. Recarregar volta todas as páginas aos valores atuais do servidor e essas alterações serão perdidas.",
     "IGUI_MSH_Admin_Busy": "Processando…",
     "IGUI_MSH_Admin_Loading": "Carregando…",
     "IGUI_MSH_Admin_Waiting": "O servidor ainda não respondeu; aguardando o resultado.",

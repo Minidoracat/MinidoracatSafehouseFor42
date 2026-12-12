@@ -17,6 +17,8 @@
     "IGUI_MSH_Admin_CardIdle": "방치 회수",
     "IGUI_MSH_Admin_Apply": "변경 적용",
     "IGUI_MSH_Admin_Reload": "다시 불러오기",
+    "IGUI_MSH_Admin_ReloadConfirm": "적용하지 않은 변경을 버릴까요?",
+    "IGUI_MSH_Admin_ReloadDiscard": "적용하지 않은 변경: %1개. 다시 불러오면 모든 페이지가 서버의 현재 값으로 돌아가고 이 변경은 사라집니다.",
     "IGUI_MSH_Admin_Busy": "처리 중...",
     "IGUI_MSH_Admin_Loading": "불러오는 중...",
     "IGUI_MSH_Admin_Waiting": "서버가 아직 응답하지 않았습니다. 결과를 기다리는 중입니다.",

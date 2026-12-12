@@ -17,6 +17,8 @@
     "IGUI_MSH_Admin_CardIdle": "放置による回収",
     "IGUI_MSH_Admin_Apply": "変更を適用",
     "IGUI_MSH_Admin_Reload": "再読み込み",
+    "IGUI_MSH_Admin_ReloadConfirm": "未適用の変更を破棄しますか？",
+    "IGUI_MSH_Admin_ReloadDiscard": "未適用の変更が %1 件あります。再読み込みすると各ページがサーバーの現在の値に戻り、これらの変更は失われます。",
     "IGUI_MSH_Admin_Busy": "処理中…",
     "IGUI_MSH_Admin_Loading": "読み込み中…",
     "IGUI_MSH_Admin_Waiting": "サーバーからまだ応答がありません。結果を待っています。",

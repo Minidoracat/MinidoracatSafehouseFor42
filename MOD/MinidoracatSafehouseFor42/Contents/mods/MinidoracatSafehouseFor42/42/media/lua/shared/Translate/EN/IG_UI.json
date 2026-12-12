@@ -17,6 +17,8 @@
     "IGUI_MSH_Admin_CardIdle": "Idle safehouses",
     "IGUI_MSH_Admin_Apply": "Apply changes",
     "IGUI_MSH_Admin_Reload": "Reload",
+    "IGUI_MSH_Admin_ReloadConfirm": "Discard unapplied changes?",
+    "IGUI_MSH_Admin_ReloadDiscard": "Unapplied changes: %1. Reloading resets every page to the server's current values and these changes will be lost.",
     "IGUI_MSH_Admin_Busy": "Working…",
     "IGUI_MSH_Admin_Loading": "Loading…",
     "IGUI_MSH_Admin_Waiting": "No reply from the server yet; still waiting for the result.",

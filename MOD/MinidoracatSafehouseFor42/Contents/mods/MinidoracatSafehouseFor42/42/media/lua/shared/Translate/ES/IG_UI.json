@@ -17,6 +17,8 @@
     "IGUI_MSH_Admin_CardIdle": "Refugios sin visitas",
     "IGUI_MSH_Admin_Apply": "Aplicar cambios",
     "IGUI_MSH_Admin_Reload": "Recargar",
+    "IGUI_MSH_Admin_ReloadConfirm": "¿Descartar los cambios sin aplicar?",
+    "IGUI_MSH_Admin_ReloadDiscard": "Cambios sin aplicar: %1. Al recargar, todas las páginas vuelven a los valores actuales del servidor y estos cambios se perderán.",
     "IGUI_MSH_Admin_Busy": "Procesando…",
     "IGUI_MSH_Admin_Loading": "Cargando…",
     "IGUI_MSH_Admin_Waiting": "El servidor aún no responde; esperando el resultado.",

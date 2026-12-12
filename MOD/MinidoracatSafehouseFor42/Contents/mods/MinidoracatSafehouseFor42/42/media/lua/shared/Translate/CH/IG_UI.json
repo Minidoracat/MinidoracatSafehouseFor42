@@ -17,6 +17,8 @@
     "IGUI_MSH_Admin_CardIdle": "閒置收回",
     "IGUI_MSH_Admin_Apply": "套用變更",
     "IGUI_MSH_Admin_Reload": "重新載入",
+    "IGUI_MSH_Admin_ReloadConfirm": "放棄未套用的變更？",
+    "IGUI_MSH_Admin_ReloadDiscard": "還有 %1 項變更沒有套用。重新載入會把各頁改回伺服器目前的值，這些變更會不見。",
     "IGUI_MSH_Admin_Busy": "處理中...",
     "IGUI_MSH_Admin_Loading": "讀取中...",
     "IGUI_MSH_Admin_Waiting": "伺服器還沒回覆，仍在等候結果。",

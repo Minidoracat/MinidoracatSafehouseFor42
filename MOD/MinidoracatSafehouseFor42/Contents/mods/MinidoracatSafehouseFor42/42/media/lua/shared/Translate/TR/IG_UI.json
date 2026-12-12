@@ -17,6 +17,8 @@
     "IGUI_MSH_Admin_CardIdle": "Ziyaret edilmeyen evler",
     "IGUI_MSH_Admin_Apply": "Değişiklikleri uygula",
     "IGUI_MSH_Admin_Reload": "Yeniden yükle",
+    "IGUI_MSH_Admin_ReloadConfirm": "Uygulanmamış değişiklikler atılsın mı?",
+    "IGUI_MSH_Admin_ReloadDiscard": "Uygulanmamış değişiklik: %1. Yeniden yüklemek tüm sayfaları sunucudaki güncel değerlere döndürür ve bu değişiklikler kaybolur.",
     "IGUI_MSH_Admin_Busy": "İşleniyor…",
     "IGUI_MSH_Admin_Loading": "Yükleniyor…",
     "IGUI_MSH_Admin_Waiting": "Sunucudan henüz yanıt yok; sonuç bekleniyor.",

@@ -17,6 +17,8 @@
     "IGUI_MSH_Admin_CardIdle": "Заброшенные убежища",
     "IGUI_MSH_Admin_Apply": "Применить",
     "IGUI_MSH_Admin_Reload": "Обновить",
+    "IGUI_MSH_Admin_ReloadConfirm": "Отменить неприменённые изменения?",
+    "IGUI_MSH_Admin_ReloadDiscard": "Не применено изменений: %1. При обновлении все страницы вернутся к текущим значениям сервера, и эти изменения будут потеряны.",
     "IGUI_MSH_Admin_Busy": "Выполняется…",
     "IGUI_MSH_Admin_Loading": "Загрузка…",
     "IGUI_MSH_Admin_Waiting": "Сервер ещё не ответил; ожидание результата.",

@@ -17,6 +17,8 @@
     "IGUI_MSH_Admin_CardIdle": "Nieodwiedzane schronienia",
     "IGUI_MSH_Admin_Apply": "Zastosuj zmiany",
     "IGUI_MSH_Admin_Reload": "Wczytaj ponownie",
+    "IGUI_MSH_Admin_ReloadConfirm": "Odrzucić niezastosowane zmiany?",
+    "IGUI_MSH_Admin_ReloadDiscard": "Niezastosowane zmiany: %1. Ponowne wczytanie przywróci na wszystkich stronach bieżące wartości serwera, a te zmiany zostaną utracone.",
     "IGUI_MSH_Admin_Busy": "Przetwarzanie…",
     "IGUI_MSH_Admin_Loading": "Wczytywanie…",
     "IGUI_MSH_Admin_Waiting": "Serwer jeszcze nie odpowiedział; trwa oczekiwanie na wynik.",

@@ -17,6 +17,8 @@
     "IGUI_MSH_Admin_CardIdle": "Abris inoccupés",
     "IGUI_MSH_Admin_Apply": "Appliquer",
     "IGUI_MSH_Admin_Reload": "Recharger",
+    "IGUI_MSH_Admin_ReloadConfirm": "Abandonner les modifications non appliquées ?",
+    "IGUI_MSH_Admin_ReloadDiscard": "Modifications non appliquées : %1. Recharger rétablit les valeurs actuelles du serveur sur toutes les pages et ces modifications seront perdues.",
     "IGUI_MSH_Admin_Busy": "En cours…",
     "IGUI_MSH_Admin_Loading": "Chargement…",
     "IGUI_MSH_Admin_Waiting": "Pas encore de réponse du serveur ; attente du résultat.",
