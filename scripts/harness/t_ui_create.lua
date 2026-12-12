@@ -281,7 +281,7 @@ return function(T)
         return setmetatable({ x = x or 0, y = y or 0, width = w or 60, height = h or 20, visible = true }, self)
     end
     for _, k in ipairs({ "initialise", "addChild", "bringToTop", "drawText", "setTooltip", "setActive",
-        "fitWidth", "setInvalid", "removeFromUIManager", "addToUIManager",
+        "fitWidth", "setInvalid", "setIcon", "removeFromUIManager", "addToUIManager",
         "onJoypadDirUp", "onJoypadDirDown", "onJoypadDirLeft", "onJoypadDirRight", "onFocusShoulder" }) do
         Base[k] = function() end
     end
@@ -302,7 +302,9 @@ return function(T)
     ISPanel = class(Base)
     UIFont = { Small = "Small", Medium = "Medium" }
     getCore = function() return { getScreenWidth = function() return 1280 end, getScreenHeight = function() return 720 end } end
-    getTextManager = function() return { getFontHeight = function() return 16 end } end
+    getTextManager = function()
+        return { getFontHeight = function() return 16 end, MeasureStringX = function(_, _, s) return #s * 7 end }
+    end
     getJoypadData = function() return nil end
     getText = function(k, ...)
         local a = { ... }
@@ -376,18 +378,26 @@ return function(T)
         and k1["10,10"] == colorOf(Sel.FLOOR_OK) and a1["10,10"] == Sel.PENDING_TINT,
         "拉到一半的那塊：每幀寫出大小、整塊地板染成框選的顏色")
     check(onlyPrimary("apply"), "拉到一半：只有〔加入這塊〕是主要按鈕")
-    check(lineTok("IGUI_MSH_Select_ShapeLimit|40,1024,4,IGUI_MSH_AreaSquare|32") == "textMuted",
-        "上限行寫出格數（旁邊是幾乘幾：1,024 是 32 × 32）、外框與塊數上限（沙盒預設 4 塊，不是硬上限）")
+    check(lineTok("IGUI_MSH_Select_CellAreaMax|1024,IGUI_MSH_AreaSquare|32") == "textMuted"
+        and lineTok("IGUI_MSH_Select_CellBounds|40,40") == "textMuted" and lineTok("4") == "textMuted"
+        and lineTok("IGUI_MSH_Select_ColMax") == "textMuted",
+        "上限欄寫出格數（旁邊是幾乘幾：1,024 是 32 × 32）、外框與塊數上限（沙盒預設 4 塊，不是硬上限）")
+    check(lineTok("IGUI_MSH_Create_Step1") == "accent" and lineTok("IGUI_MSH_Create_Step2") == "textMuted",
+        "步驟列：框選中是第 1 步")
+    check(v.btn.cancel.visible and v.btn.cancel.x + v.btn.cancel.width == v.w - 12 and v.btn.cancel.y == v.btn.done.y
+        and v.btn.done.y > v.btn.apply.y and v.btn.apply.y > v.btn.add.y,
+        "按鈕分兩排：這一塊的〔加入〕〔挖掉〕與〔加入這塊〕在上，整間的〔完成〕在下，〔取消〕同一排靠右")
     p.x, p.y = 41, 19
     local c1b = frame()
     check(c1b["41,19"] and c1b["40,10"] and count(c1b) == 320, "走位終點往外走：拉到一半那塊跟著長大")
     p.x, p.y = 59, 19
     check(P.applyPiece(vm) and Sel.bounds(vm.sel) == nil, "〔加入這塊〕：走到的那塊套用進範圍")
     local c2, k2, a2 = frame()
-    check(lineTok("IGUI_MSH_Select_Shape|50,10,500,1") == "errorText" and k2["10,10"] == colorOf(colors.errorText)
+    check(lineTok("IGUI_MSH_Select_CellBounds|50,10") == "errorText" and lineTok("IGUI_MSH_Select_CellArea|500") == "text"
+        and k2["10,10"] == colorOf(colors.errorText)
         and a2["10,10"] == Sel.PIECE_TINT[1] and c2["59,19"] and k2["59,19"] == colorOf(Sel.FLOOR_OK)
         and a2["59,19"] == Sel.CURSOR_TINT,
-        "只有外框超過：範圍行與範圍都變錯誤色；游標（玩家所在格）蓋在上面")
+        "只有外框超過：表裡目前的外框與範圍都變錯誤色（面積在上限內照常）；游標（玩家所在格）蓋在上面")
     check(onlyPrimary("done"), "範圍有東西、沒有拉到一半：只有〔完成〕是主要按鈕")
     local gs, ss = steady()
     check(ss == 0 and gs < 1, "框選畫面範圍沒變時每幀不配置、不碰地板（200 幀增加 " .. string.format("%.2f", gs)
@@ -416,7 +426,7 @@ return function(T)
     T.sandbox("AvoidRoads", true)
     T.sandbox("Tier2Side", 40)
     P.View.layout(v)
-    check(lineTok(bigWarn(96)) == nil and lineTok("IGUI_MSH_Select_Shape|97,10,970,1") == "errorText",
+    check(lineTok(bigWarn(96)) == nil and lineTok("IGUI_MSH_Select_CellBounds|97,10") == "errorText",
         "超過這一級的外框上限：只寫錯誤、不另外提醒")
     T.sandbox("Tier2Area", 1024)
     local nlDetail = { name = "roads", ok = false, code = "NOT_LOADED", x = 1, y = 2 }
@@ -478,6 +488,24 @@ return function(T)
         and not c4["5,35"] and count(c4) == 20 * 30,
         "沒過的項目：每塊道路格、資源點整棟、相鄰範圍用錯誤色、更深地染，邊界照座標（全落在資源點那棟 20×30 裡）")
     check(k4["13,13"] == err and k4["10,10"] == err, "範圍和資源點整棟重疊的格子顯示錯誤色（標紅蓋過範圍）")
+    -- 設計稿 pre-v1：沒過的集中在最上面的錯誤卡，過了的收成一列；主按鈕是〔修改範圍〕
+    local function lineY(text)
+        for _, l in ipairs(v.lines) do
+            if l.text == text then return l.y end
+        end
+        return nil
+    end
+    local failY, othersY = nil, lineY("IGUI_MSH_Create_OthersPassed|1")
+    for _, l in ipairs(v.lines) do
+        if failY == nil and string.find(l.text, "IGUI_MSH_Create_CheckFail|", 1, true) then failY = l.y end
+    end
+    check(lineTok("IGUI_MSH_Create_Step2") == "accent" and onlyPrimary("edit") and v.btn.confirm.visible
+        and v.btn.confirm.enabled == false and v.btn.recheck.visible and v.btn.create == nil,
+        "預檢沒過：第 2 步、主按鈕是〔修改範圍〕，送出鈕看得到但停用，沒有另一顆〔建立安全屋〕")
+    check(failY ~= nil and othersY ~= nil and failY < othersY and lineTok("IGUI_MSH_Create_Check_identity") == nil
+        and lineTok("IGUI_MSH_Create_MarksHint") == "textMuted" and #v.boxes >= 2
+        and v.boxes[1].fill == "errorSurface" and v.boxes[1].y < failY,
+        "沒過的項目在錯誤卡裡排在最上面、寫出地上紅格的意思；過了的收成「其他 1 項通過」、預設不展開")
     -- 間距太近寫出至少要隔幾格（使用者 2026-10-12）：數字是伺服器同步來的 ClaimGap，管理員改了就跟著換
     local closeLine = "IGUI_MSH_Create_CheckFail|IGUI_MSH_Create_Check_overlap,IGUI_MSH_Code_TOO_CLOSE|"
     check(lineTok(closeLine .. "2") == "errorText", "間距太近：寫出至少要隔 2 格（沙盒預設 ClaimGap）")
@@ -522,6 +550,12 @@ return function(T)
     check(c1a == "all" and n1 == "Hwy1" and c2a == "all" and c3a == "part" and c4a == nil,
         "整塊在區內＝all（兩個區拼起來蓋滿也算）；差一列＝part；只碰到角或是禁建區＝不算")
     vm.rects, vm.checks = box, { { name = "roads", ok = true } }
+    MSH.Client.zones.list = { ex(4, { { x = 10, y = 10, w = 8, h = 7 } }) }
+    P.View.layout(v)
+    check(not v.expanded and lineTok("IGUI_MSH_Create_Check_roads") == nil
+        and lineTok("IGUI_MSH_Create_RoadsExemptPart|Hwy4") == "textMuted",
+        "收合時：道路那一項不列，但「區外的道路照擋」那句照樣看得到")
+    v.btn.expand.onClick()   -- 之後都展開看各項
     MSH.Client.zones.list = { ex(1, { { x = 0, y = 0, w = 30, h = 30 } }) }
     P.View.layout(v)
     check(lineTok("IGUI_MSH_Create_RoadsExempt|Hwy1") == "text" and lineTok("IGUI_MSH_Create_Check_roads") == nil,
@@ -573,6 +607,11 @@ return function(T)
     local c6, k6 = frame()
     check(count(c6) == 64 and k6["12,13"] == acc and k6["10,10"] == acc and not c6["5,5"],
         "預檢通過：只剩範圍，問題格回到範圍的顏色、範圍外的取消")
+    check(vm.phase == P.PREVIEW and lineTok("IGUI_MSH_Create_Step3") == "accent" and v.field.visible
+        and onlyPrimary("confirm") and v.btn.confirm.enabled and not v.btn.recheck.visible
+        and lineTok("IGUI_MSH_Create_AllPassed") == "text" and lineTok("IGUI_MSH_Create_SourceDeed|2") == "text"
+        and lineTok("IGUI_MSH_Create_DeedNoRefund") == "textMuted",
+        "預檢全部通過（設計稿 conf）：同一頁就有名稱欄、用掉哪張地契與〔建立〕（第 3 步），不必再按一次進確認頁")
     -- 區域清單換了版本：停在預檢畫面就重新預檢（review R25）
     vm.previewZonesRev = 4
     local pv25 = #sentOf("preview")
@@ -597,9 +636,12 @@ return function(T)
     P.toConfirm(vm)
     local c7 = frame()
     check(vm.phase == P.CONFIRM and count(c7) == 64, "confirm 照樣畫範圍")
-    P.submit(vm, "")
+    P.back(vm)
+    local nCreate = #sentOf("create")
+    v.btn.confirm.onClick()
     local c8 = frame()
-    check(vm.phase == P.SUBMITTING and count(c8) == 64, "送出中照樣畫範圍")
+    check(vm.phase == P.SUBMITTING and #sentOf("create") == nCreate + 1, "預檢通過的那頁按一次〔建立〕就送出")
+    check(count(c8) == 64, "送出中照樣畫範圍")
     reply(lastSent(), { ok = false, code = "ROAD", x = 14, y = 11, kind = "street", areas = { 14, 11, 3, 1 } })
     local _, k9 = frame()
     check(vm.phase == P.PREVIEW and k9["14,11"] == err and k9["16,11"] == err and k9["17,11"] == acc,
@@ -805,11 +847,20 @@ return function(T)
     check(lineTok("IGUI_MSH_Create_UpgradeSource|2,1") == "text" and lineTok("IGUI_MSH_Create_UpgradeFrees|1") == "textMuted"
         and uncovered() == "IGUI_MSH_Select_Uncovered|16" and v.btn.confirm.title == "IGUI_MSH_Create_ConfirmUpgrade",
         "確認頁：用掉哪級地契、舊的不退、空出舊等級名額、空心提示；按鈕寫〔升級〕")
-    check(v.btn.create.title == "IGUI_MSH_Create_ConfirmUpgrade", "預檢頁往確認頁的按鈕也寫〔升級〕")
+    check(v.btn.confirm.visible and not v.field.visible and v.btn.create == nil, "升級沒有名稱欄，送出鈕就是〔升級〕")
+    v.win:setY(700)
+    P.View.layout(v)
+    check(v.win.y + v.win.height <= 720 and v.win.y >= 0, "面板長高時往上移，不超出螢幕底")
+    v.btn.cancel.onClick()
+    check(um.phase == P.IDLE, "確認頁按〔取消〕一路回到 idle（不是只退回預檢）")
+    um.rects, um.phase = { { x = 10, y = 10, w = 8, h = 8 } }, P.CONFIRM
+    v.win.onEscape()
+    check(um.phase == P.IDLE and not um.closed, "確認頁按 Esc 也回到 idle、面板不關")
     P.close(um)
     um = P.open({ mode = "redraw", claimId = 3, revision = 4, tier = 1, source = "deed",
         rects = { { x = 10, y = 10, w = 8, h = 8 } } })
-    check(um.view.btn.create.title == "IGUI_MSH_Create_RedrawBtn" and um.view.maxSide ~= nil, "一般重新框選照舊寫〔改用這個範圍〕、照等級上限畫")
+    check(um.view.btn.confirm.title == "IGUI_MSH_Create_ConfirmRedraw" and um.view.maxSide ~= nil,
+        "一般重新框選的送出鈕寫〔改用新範圍〕、照等級上限畫")
     P.close(um)
     um = P.open({ mode = "redraw", claimId = 3, revision = 4, tier = 1, source = "legacy", spawnFix = true,
         rects = { { x = 10, y = 10, w = 8, h = 8 } } })

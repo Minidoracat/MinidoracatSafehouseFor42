@@ -560,14 +560,44 @@ local function wrap(v, text, width)
     return { text }
 end
 
--- 一段文字（換行後逐行記下；只在狀態改變時重建，render 只畫）
+-- 一段文字（換行後逐行記下；只在狀態改變時重建，render 只畫）。卡片裡內縮 v.inset，右邊留 v.padR 給同列的按鈕
 local function para(v, text, token, icon, y)
+    local x0 = PAD + v.inset
     local indent = icon ~= nil and (ICON + 4) or 0
-    for i, line in ipairs(wrap(v, text, v.innerW - indent)) do
-        v.lines[#v.lines + 1] = { text = line, token = token, icon = i == 1 and icon or nil, x = PAD + indent, y = y }
+    for i, line in ipairs(wrap(v, text, v.innerW - 2 * v.inset - v.padR - indent)) do
+        v.lines[#v.lines + 1] = { text = line, token = token, icon = i == 1 and icon or nil, ix = x0, x = x0 + indent, y = y }
         y = y + v.lineH
     end
     return y + 2
+end
+
+-- 卡片：cardOpen 之後的文字與按鈕內縮，cardClose 記下底色（render 先畫底色再畫字）
+local CARD = 8
+local function cardOpen(v, y)
+    v.inset = CARD
+    return y + CARD - 2
+end
+local function cardClose(v, y0, y, fill, border)
+    v.inset = 0
+    local h = y - y0 + CARD - 2
+    v.boxes[#v.boxes + 1] = { x = PAD, y = y0, w = v.innerW, h = h, fill = fill, border = border }
+    return y0 + h + GAP
+end
+
+-- 步驟列「1 框選 › 2 預檢 › 3 確認」：目前那一步用 accent
+local STEPS = { "IGUI_MSH_Create_Step1", "IGUI_MSH_Create_Step2", "IGUI_MSH_Create_Step3" }
+local function stepBar(v, y, n)
+    local x, sep = PAD, getText("IGUI_MSH_Create_StepSep")
+    for i, key in ipairs(STEPS) do
+        if i > 1 then
+            v.lines[#v.lines + 1] = { text = sep, token = "textMuted", x = x, y = y }
+            x = x + v.tm:MeasureStringX(FONT, sep)
+        end
+        local text = getText(key)
+        v.lines[#v.lines + 1] = { text = text, token = i == n and "accent" or "textMuted", x = x, y = y }
+        x = x + v.tm:MeasureStringX(FONT, text)
+    end
+    return y + v.lineH + GAP
 end
 
 local function reasonLines(v, code, token, y, detail)
@@ -592,17 +622,32 @@ local function priceLines(v, detail, y)
     return y, type(buy) == "table" or type(rent) == "table"
 end
 
--- 一列控制項，放不下換行
-local function row(v, list, y)
-    local x, h = PAD, 0
+local function place(b, x, y)
+    b:setX(x)
+    b:setY(y)
+    b:setVisible(true)
+end
+
+-- 一列控制項，放不下換行；right（可省）靠右放在同一列，放不下就換到下一列靠右
+local function row(v, list, y, right)
+    local left, edge = PAD + v.inset, v.w - PAD - v.inset
+    local x, h = left, 0
     for _, b in ipairs(list) do
-        if x > PAD and x + b.width > v.w - PAD then
-            x, y, h = PAD, y + h + GAP, 0
+        if x > left and x + b.width > edge then
+            x, y, h = left, y + h + GAP, 0
         end
-        b:setX(x)
-        b:setY(y)
-        b:setVisible(true)
+        place(b, x, y)
         x, h = x + b.width + GAP, math.max(h, b.height)
+    end
+    if right ~= nil and #right > 0 then
+        local rw = -GAP
+        for _, b in ipairs(right) do rw = rw + b.width + GAP end
+        if x > left and x + rw > edge then x, y, h = left, y + h + GAP, 0 end
+        x = math.max(x, edge - rw)
+        for _, b in ipairs(right) do
+            place(b, x, y)
+            x, h = x + b.width + GAP, math.max(h, b.height)
+        end
     end
     return y + h + GAP
 end
@@ -631,7 +676,7 @@ function P.defaultTool()
     return getJoypadData(0) ~= nil and Sel.WALK or Sel.DRAG   -- 手把玩家預設走位（§7.2）
 end
 
-local function layoutIdle(v, y, list)
+local function layoutIdle(v, y, list, right)
     local m, b = v.m, v.btn
     if m.upgradeFrom ~= nil then
         if m.tier ~= nil then
@@ -668,7 +713,7 @@ local function layoutIdle(v, y, list)
             c:setActive(n == m.tier)
             chips[#chips + 1] = c
         end
-        y = row(v, chips, y)
+        y = row(v, chips, y, nil)
     end
     if m.notice ~= nil then y = reasonLines(v, m.notice, "warning", y) end
     local gate = P.gate(m)
@@ -686,13 +731,44 @@ local function layoutIdle(v, y, list)
     if walkFirst then list[#list + 1] = b.walk; list[#list + 1] = b.drag
     else list[#list + 1] = b.drag; list[#list + 1] = b.walk end
     if pay and MSH.SlotsWindow ~= nil then list[#list + 1] = b.pay end
-    list[#list + 1] = b.close
+    right[1] = b.close
     return y
 end
 
--- 框選中：說明、目前範圍（外框、面積、塊數；不合規則或超過上限時用錯誤色）與上限、形狀的問題、
--- 拉到一半那塊的大小（render 每幀畫）、模式（加入／挖掉）、編輯按鈕
-local function layoutSelecting(v, y, list)
+-- 框選中的「目前｜上限」表：面積、外框、塊數。形狀不合時目前那欄全用錯誤色，超過上限的只標那一格；
+-- 讓出出生點範圍沒有面積與外框上限（v.maxSide nil），上限那兩格空著，塊數上限照寫
+local ROWS = { "IGUI_MSH_Select_RowArea", "IGUI_MSH_Select_RowBounds", "IGUI_MSH_Select_RowPieces" }
+local function shapeTable(v, res, max, bad, y)
+    local empty = res.err == "EMPTY"
+    local now = { empty and "-" or getText("IGUI_MSH_Select_CellArea", res.area),
+        empty and "-" or getText("IGUI_MSH_Select_CellBounds", res.w, res.h),
+        res.rects ~= nil and tostring(#res.rects) or "-" }
+    local lim = { v.maxSide and getText("IGUI_MSH_Select_CellAreaMax", v.maxArea, MSH.Client.areaSquare(v.maxArea)),
+        v.maxSide and getText("IGUI_MSH_Select_CellBounds", v.maxSide, v.maxSide), tostring(max) }
+    local over = { not empty and v.maxArea ~= nil and res.area > v.maxArea,
+        not empty and v.maxSide ~= nil and (res.w > v.maxSide or res.h > v.maxSide), false }
+    local tm, colNow = v.tm, getText("IGUI_MSH_Select_ColNow")
+    local w1, w2 = 0, tm:MeasureStringX(FONT, colNow)
+    for i = 1, 3 do
+        w1 = math.max(w1, tm:MeasureStringX(FONT, getText(ROWS[i])))
+        w2 = math.max(w2, tm:MeasureStringX(FONT, now[i]))
+    end
+    local L, x1 = v.lines, PAD + w1 + 16
+    local x2 = x1 + w2 + 16
+    L[#L + 1] = { text = colNow, token = "textMuted", x = x1, y = y }
+    L[#L + 1] = { text = getText("IGUI_MSH_Select_ColMax"), token = "textMuted", x = x2, y = y }
+    for i = 1, 3 do
+        y = y + v.lineH
+        L[#L + 1] = { text = getText(ROWS[i]), token = "textMuted", x = PAD, y = y }
+        L[#L + 1] = { text = now[i], token = (bad or over[i]) and "errorText" or "text", x = x1, y = y }
+        if lim[i] then L[#L + 1] = { text = lim[i], token = "textMuted", x = x2, y = y } end
+    end
+    return y + v.lineH + 2
+end
+
+-- 框選中：說明、「目前｜上限」表、形狀的問題；「這一塊」那列（大小由 render 每幀畫）右邊是〔加入〕〔挖掉〕，
+-- 走位與手把下一列是〔設第一角〕／〔加入這塊〕；分隔線下是整間的〔完成〕〔復原〕〔清除〕，〔取消〕靠右
+local function layoutSelecting(v, y, list, right)
     local m, b, s = v.m, v.btn, v.m.sel
     local joy = s.tool == Sel.DRAG and Sel.usingJoypad(s)
     local pending = s.ax ~= nil
@@ -707,19 +783,9 @@ local function layoutSelecting(v, y, list)
     local bad = res.err ~= nil and res.err ~= "EMPTY"
     v.over = res.err ~= "EMPTY" and v.maxSide ~= nil
         and (res.w > v.maxSide or res.h > v.maxSide or res.area > v.maxArea)
-    if res.err ~= "EMPTY" then
-        local text = res.rects ~= nil and getText("IGUI_MSH_Select_Shape", res.w, res.h, res.area, #res.rects)
-            or getText("IGUI_MSH_Select_ShapeRaw", res.w, res.h, res.area)
-        y = para(v, text, (bad or v.over) and "errorText" or "text", nil, y)
-        if res.err == nil then y = uncoveredLine(v, res.w * res.h - res.area, y) end
-    end
     local max = s.shape.max
-    if v.maxSide ~= nil then
-        y = para(v, getText("IGUI_MSH_Select_ShapeLimit", v.maxSide, v.maxArea, max, MSH.Client.areaSquare(v.maxArea)),
-            "textMuted", nil, y)
-    else
-        y = para(v, getText("IGUI_MSH_Select_PieceLimit", max), "textMuted", nil, y)
-    end
+    y = shapeTable(v, res, max, bad, y)
+    if res.err == nil then y = uncoveredLine(v, res.w * res.h - res.area, y) end
     if bad then y = para(v, getText("IGUI_MSH_Select_Err_" .. res.err, max), "errorText", "warning", y) end
     -- 外框超過 Settings.loadSide、又在上限內：先提醒要站在範圍中間（使用者 2026-11-08）。只有開著避開道路時預檢才逐格讀地圖；
     -- 讓出出生點範圍時伺服器不掃道路（Claims checkSpawnFix），不提醒
@@ -729,12 +795,12 @@ local function layoutSelecting(v, y, list)
         y = para(v, getText("IGUI_MSH_Select_BigWarn", tostring(edge), getText("IGUI_MSH_Select_Done"),
             getText(confirmKey(m))), "warning", "warning", y)
     end
-    v.sizeY, v.sizeW, v.sizeH, v.sizeText = y, nil, nil, nil
-    y = y + v.lineH + 4
+    y = y + 4
+    v.sizeY, v.sizeW, v.sizeH, v.sizeText = y + math.max(0, math.floor((b.add.height - v.lineH) / 2)), nil, nil, nil
     b.add:setActive(not s.cut)
     b.cut:setActive(s.cut)
     b.cut:setEnabled(not Sel.isEmpty(s))
-    y = row(v, { b.add, b.cut }, y)
+    y = row(v, {}, y, { b.add, b.cut })
     -- 一次只有一顆主要按鈕（走位與手把原本〔設第一角〕或〔加入這塊〕和〔完成〕同時是黃色）：拉到一半或範圍還空著時
     -- 是〔設第一角〕／〔加入這塊〕，其餘是〔完成〕；滑鼠拖曳沒有這兩顆，一律〔完成〕
     local step = nil
@@ -746,8 +812,10 @@ local function layoutSelecting(v, y, list)
         else
             step = b.mark
         end
-        list[#list + 1] = step
+        y = row(v, { step }, y, nil)
     end
+    v.boxes[#v.boxes + 1] = { x = PAD, y = y, w = v.innerW, h = 1, fill = "border", shape = "rect" }
+    y = y + GAP
     local stepFirst = step ~= nil and (pending or Sel.isEmpty(s))
     if step ~= nil then step:setStyle(stepFirst and "primary" or "normal") end
     b.done:setStyle(stepFirst and "normal" or "primary")
@@ -757,7 +825,7 @@ local function layoutSelecting(v, y, list)
     list[#list + 1] = b.done
     list[#list + 1] = b.undo
     list[#list + 1] = b.clear
-    list[#list + 1] = b.cancel
+    right[1] = b.cancel
     return y
 end
 
@@ -808,68 +876,9 @@ function P.exemptCover(rects, zones)
     return "all", name
 end
 
-local function layoutPreview(v, y, list)
-    local m, b = v.m, v.btn
-    y = areaLine(v, y)
-    local pay = false
-    if m.failCode ~= nil then
-        y = reasonLines(v, m.failCode, "errorText", y, m.failDetail)
-        if m.failCode == CODE.QUOTA_FULL then y, pay = priceLines(v, m.failDetail or {}, y) end
-    end
-    if m.checks == nil then
-        y = para(v, getText("IGUI_MSH_Create_Checking"), "textMuted", nil, y)
-    else
-        local side = P.outlineSide(m)
-        for _, c in ipairs(m.checks) do
-            local label = getText("IGUI_MSH_Create_Check_" .. tostring(c.name))
-            local cover, zoneName = nil, nil
-            -- 避開道路關著：道路本來就不擋，不寫道路豁免區
-            if c.name == "roads" and MSH.Settings.get().avoidRoads == true then
-                cover, zoneName = P.exemptCover(m.rects, MSH.Client.zones.list)
-            end
-            if c.ok and cover == "all" then
-                y = para(v, getText("IGUI_MSH_Create_RoadsExempt", zoneName), "text", "check", y)
-            elseif c.ok then
-                y = para(v, label, "text", "check", y)
-            else
-                local reason, action = P.reasonOf(c.code, c, side)
-                y = para(v, getText("IGUI_MSH_Create_CheckFail", label, reason), "errorText", "warning", y)
-                if action ~= nil then y = para(v, action, "textMuted", nil, y) end
-                if c.code == CODE.QUOTA_FULL then
-                    local more
-                    y, more = priceLines(v, c, y)
-                    pay = pay or more
-                end
-            end
-            -- 一部分在道路豁免區內：區外那部分的道路照擋（過或沒過都寫）
-            if cover == "part" then y = para(v, getText("IGUI_MSH_Create_RoadsExemptPart", zoneName), "textMuted", nil, y) end
-        end
-        if m.pass then y = para(v, getText("IGUI_MSH_Create_AllPassed"), "textMuted", nil, y) end
-    end
-    b.create:setEnabled(m.pass == true)
-    list[#list + 1] = b.create
-    if m.checks ~= nil then list[#list + 1] = b.recheck end
-    if pay and MSH.SlotsWindow ~= nil then list[#list + 1] = b.pay end
-    list[#list + 1] = b.edit
-    list[#list + 1] = b.cancel
-    return y
-end
-
-local function layoutConfirm(v, y, list, busy)
-    local m, b = v.m, v.btn
-    y = areaLine(v, y)
-    if m.upgradeFrom ~= nil then
-        y = para(v, getText("IGUI_MSH_Create_UpgradeSource", tostring(m.tier), tostring(m.upgradeFrom)), "text", nil, y)
-        y = para(v, getText("IGUI_MSH_Create_UpgradeFrees", tostring(m.upgradeFrom)), "textMuted", nil, y)
-    elseif m.mode == "redraw" then
-        y = para(v, getText("IGUI_MSH_Create_RedrawSource"), "text", nil, y)
-        y = para(v, P.redrawHint(m), "textMuted", nil, y)
-    elseif m.source == SRC.FREE then
-        y = para(v, getText("IGUI_MSH_Create_SourceFree"), "text", nil, y)
-    else
-        y = para(v, getText("IGUI_MSH_Create_SourceDeed", tostring(m.tier)), "text", nil, y)
-    end
-    y = para(v, getText("IGUI_MSH_Create_AllPassed"), "textMuted", nil, y)
+-- 預檢全部通過之後：名稱欄（只有建立）、用掉什麼（卡片）、送出中的等待
+local function confirmBlock(v, y, busy)
+    local m = v.m
     if m.notice ~= nil then y = reasonLines(v, m.notice, "warning", y) end
     if m.mode == "create" then
         y = para(v, getText("IGUI_MSH_Create_TitleLabel"), "text", nil, y)
@@ -883,15 +892,122 @@ local function layoutConfirm(v, y, list, busy)
         y = y + f.height + GAP
         if m.titleBad then y = reasonLines(v, CODE.BAD_TITLE, "errorText", y) end
     end
+    local y0 = y
+    y = cardOpen(v, y)
+    if m.upgradeFrom ~= nil then
+        y = para(v, getText("IGUI_MSH_Create_UpgradeSource", tostring(m.tier), tostring(m.upgradeFrom)), "text", "document", y)
+        y = para(v, getText("IGUI_MSH_Create_UpgradeFrees", tostring(m.upgradeFrom)), "textMuted", nil, y)
+    elseif m.mode == "redraw" then
+        y = para(v, getText("IGUI_MSH_Create_RedrawSource"), "text", nil, y)
+        y = para(v, P.redrawHint(m), "textMuted", nil, y)
+    elseif m.source == SRC.FREE then
+        y = para(v, getText("IGUI_MSH_Create_SourceFree"), "text", nil, y)
+    else
+        y = para(v, getText("IGUI_MSH_Create_SourceDeed", tostring(m.tier)), "text", "document", y)
+        y = para(v, getText("IGUI_MSH_Create_DeedNoRefund"), "textMuted", nil, y)
+    end
+    y = cardClose(v, y0, y, "card", nil)
     if busy then y = para(v, getText("IGUI_MSH_Create_Waiting"), "warning", nil, y) end
-    b.confirm:setEnabled(not busy)
-    b.cancel:setEnabled(not busy)
-    list[#list + 1] = b.confirm
-    list[#list + 1] = b.cancel
     return y
 end
 
-local function layoutPending(v, y, list)
+-- 預檢之後（preview、confirm、送出中）共用一個畫面（設計稿 pre-v1、conf）：沒過的項目集中在最上面的錯誤卡（原因、做法、
+-- 地上的紅格），過了的收成「其他 N 項通過」一列（可展開）；全部通過時同一頁就有名稱欄、用掉什麼與送出鈕
+local function layoutCheck(v, y, list, right, busy)
+    local m, b = v.m, v.btn
+    y = areaLine(v, y)
+    local checks, side = m.checks or {}, P.outlineSide(m)
+    -- 道路豁免區：避開道路關著時道路本來就不擋，不寫
+    local cover, zoneName = nil, nil
+    if MSH.Settings.get().avoidRoads == true then
+        for _, c in ipairs(checks) do
+            if c.name == "roads" then cover, zoneName = P.exemptCover(m.rects, MSH.Client.zones.list) end
+        end
+    end
+    -- 一部分在道路豁免區內：區外那部分的道路照擋（過或沒過都寫，收合時也看得到）
+    local partLine = cover == "part" and getText("IGUI_MSH_Create_RoadsExemptPart", zoneName) or nil
+    local pay, passed, y0 = false, 0, y
+    y = cardOpen(v, y)
+    local top = y
+    if m.failCode ~= nil then
+        y = reasonLines(v, m.failCode, "errorText", y, m.failDetail)
+        if m.failCode == CODE.QUOTA_FULL then y, pay = priceLines(v, m.failDetail or {}, y) end
+    end
+    for _, c in ipairs(checks) do
+        if c.ok then
+            passed = passed + 1
+        else
+            local reason, action = P.reasonOf(c.code, c, side)
+            y = para(v, getText("IGUI_MSH_Create_CheckFail", getText("IGUI_MSH_Create_Check_" .. tostring(c.name)), reason),
+                "errorText", "warning", y)
+            if action ~= nil then y = para(v, action, "textMuted", nil, y) end
+            if c.code == CODE.QUOTA_FULL then
+                local more
+                y, more = priceLines(v, c, y)
+                pay = pay or more
+            end
+            if c.name == "roads" and partLine ~= nil then
+                y = para(v, partLine, "textMuted", nil, y)
+                partLine = nil
+            end
+        end
+    end
+    if y > top then
+        if (m.marks ~= nil and #m.marks > 0) or m.rangeBad then
+            y = para(v, getText("IGUI_MSH_Create_MarksHint"), "textMuted", nil, y)
+        end
+        if pay and MSH.SlotsWindow ~= nil then y = row(v, { b.pay }, y, nil) end
+        y = cardClose(v, y0, y, "errorSurface", "errorText")
+    else
+        v.inset, y = 0, y0
+    end
+    -- confirm 一定是通過之後才進得去（P.toConfirm）
+    local ready = m.pass == true or m.phase ~= P.PREVIEW
+    if m.checks == nil then
+        y = para(v, getText("IGUI_MSH_Create_Checking"), "textMuted", nil, y)
+    elseif passed > 0 then
+        local e, c0 = b.expand, y
+        e:setTitle(getText(v.expanded and "IGUI_MSH_Create_Collapse" or "IGUI_MSH_Create_Expand"))
+        e:setIcon(v.expanded and "chevronDown" or "chevronRight")
+        e:fitWidth()
+        y = cardOpen(v, y)
+        local ey = y
+        place(e, v.w - PAD - CARD - e.width, ey)
+        v.padR = e.width + GAP
+        y = para(v, ready and getText("IGUI_MSH_Create_AllPassed") or getText("IGUI_MSH_Create_OthersPassed", passed),
+            "text", "check", y + math.max(0, math.floor((e.height - v.lineH) / 2)))
+        v.padR = 0
+        y = math.max(y, ey + e.height + 2)
+        if v.expanded then
+            for _, c in ipairs(checks) do
+                if c.ok then
+                    y = para(v, c.name == "roads" and cover == "all" and getText("IGUI_MSH_Create_RoadsExempt", zoneName)
+                        or getText("IGUI_MSH_Create_Check_" .. tostring(c.name)), "text", "check", y)
+                end
+            end
+        end
+        y = cardClose(v, c0, y, "card", nil)
+    end
+    if partLine ~= nil then y = para(v, partLine, "textMuted", nil, y) end
+    if ready then y = confirmBlock(v, y, busy) end
+    b.confirm:setStyle(ready and "primary" or "normal")
+    b.confirm:setEnabled(ready and not busy)
+    b.edit:setStyle(not ready and m.checks ~= nil and "primary" or "normal")
+    b.edit:setEnabled(not busy)
+    b.cancel:setEnabled(not busy)
+    if ready then
+        list[#list + 1] = b.confirm
+        list[#list + 1] = b.edit
+    else
+        list[#list + 1] = b.edit
+        if m.checks ~= nil then list[#list + 1] = b.recheck end
+        list[#list + 1] = b.confirm
+    end
+    right[1] = b.cancel
+    return y
+end
+
+local function layoutPending(v, y, list, right)
     local m, b = v.m, v.btn
     y = para(v, getText("IGUI_MSH_Create_Pending"), "warning", nil, y)
     if m.resolving then
@@ -903,7 +1019,7 @@ local function layoutPending(v, y, list)
     end
     b.query:setEnabled(not m.resolving)
     list[#list + 1] = b.query
-    list[#list + 1] = b.close
+    right[1] = b.close
     return y
 end
 
@@ -914,20 +1030,28 @@ function V.layout(v)
     for _, b in pairs(v.btn) do b:setVisible(false) end
     for _, c in ipairs(v.chips) do c:setVisible(false) end
     v.field:setVisible(false)
-    v.lines = {}
+    v.lines, v.boxes, v.inset, v.padR = {}, {}, 0, 0
     v.sizeY = nil
     v.maxSide, v.maxArea = nil, nil
     if m.tier ~= nil and not m.spawnFix then v.maxSide, v.maxArea = MSH.Settings.sizeLimit(MSH.Settings.get(), m.source, m.tier) end
-    local list, y = {}, PAD
-    if m.phase == P.IDLE then y = layoutIdle(v, y, list)
-    elseif m.phase == P.SELECTING then y = layoutSelecting(v, y, list)
-    elseif m.phase == P.PREVIEW then y = layoutPreview(v, y, list)
-    elseif m.phase == P.CONFIRM then y = layoutConfirm(v, y, list, false)
-    elseif m.phase == P.SUBMITTING then y = layoutConfirm(v, y, list, true)
-    elseif m.phase == P.PENDING then y = layoutPending(v, y, list) end
-    y = row(v, list, y + 4) + PAD - GAP
+    -- 步驟：框選 1；預檢中或沒過 2；通過之後（含確認、送出中、等結果）3
+    local step = 3
+    if m.phase == P.IDLE or m.phase == P.SELECTING then step = 1
+    elseif m.phase == P.PREVIEW and m.pass ~= true then step = 2 end
+    local list, right = {}, {}
+    local y = stepBar(v, PAD, step)
+    if m.phase == P.IDLE then y = layoutIdle(v, y, list, right)
+    elseif m.phase == P.SELECTING then y = layoutSelecting(v, y, list, right)
+    elseif m.phase == P.PREVIEW or m.phase == P.CONFIRM then y = layoutCheck(v, y, list, right, false)
+    elseif m.phase == P.SUBMITTING then y = layoutCheck(v, y, list, right, true)
+    elseif m.phase == P.PENDING then y = layoutPending(v, y, list, right) end
+    y = row(v, list, y + 4, right) + PAD - GAP
     v.body:setHeight(y)
-    v.win:setHeight(v.top + y)
+    local h = v.top + y
+    v.win:setHeight(h)
+    -- 長高（預檢通過多了名稱欄與地契卡、展開通過項）時不超出螢幕底
+    local sh = getCore():getScreenHeight()
+    if v.win:getY() + h > sh then v.win:setY(math.max(0, sh - h)) end
     local Focus = v.UI.Focus
     if Focus ~= nil and Focus.invalidate ~= nil then Focus.invalidate(v.win) end
 end
@@ -1000,10 +1124,16 @@ V.clearTint = clearTint
 function V.draw(el, v)
     local colors = v.colors
     local Icons = v.UI.Icons
+    for i = 1, #v.boxes do
+        local b = v.boxes[i]
+        -- card 是框架 rev 22 的色票，舊框架退回 well
+        v.theme:fill(el, b.x, b.y, b.w, b.h, colors[b.fill] or colors.well, b.shape)
+        if b.border ~= nil then v.theme:border(el, b.x, b.y, b.w, b.h, b.border) end
+    end
     for i = 1, #v.lines do
         local l = v.lines[i]
         local c = colors[l.token] or colors.text
-        if l.icon ~= nil then Icons.draw(el, l.icon, PAD, l.y + v.iconDY, ICON, c) end
+        if l.icon ~= nil then Icons.draw(el, l.icon, l.ix, l.y + v.iconDY, ICON, c) end
         el:drawText(l.text, l.x, l.y, c.r, c.g, c.b, c.a or 1, FONT)
     end
     if v.sizeY ~= nil and v.sizeText ~= nil and v.m.phase == P.SELECTING then
@@ -1027,10 +1157,16 @@ local function joyDragging(m)
     return m.phase == P.SELECTING and m.sel ~= nil and m.sel.tool == Sel.DRAG and Sel.usingJoypad(m.sel)
 end
 
--- Esc／手把 B＝取消：confirm 回 preview、selecting／preview 回 idle、submitting 不理、其餘關窗（不取消建立）
+-- 〔取消〕：預檢通過與確認是同一頁，confirm 也一路回 idle（P.back 只退回 preview）；回 false＝不在能取消的狀態
+local function cancel(m)
+    if m.phase == P.CONFIRM then P.back(m) end
+    return P.back(m)
+end
+
+-- Esc／手把 B＝取消：selecting／preview／confirm 回 idle、submitting 不理、其餘關窗（不取消建立）
 local function escape(m)
     if m.phase == P.SUBMITTING then return true end
-    if not P.back(m) then P.close(m) end
+    if not cancel(m) then P.close(m) end
     return true
 end
 
@@ -1075,17 +1211,19 @@ local function buildButtons(v, m, UI, theme)
         apply = button("IGUI_MSH_Select_ApplyAdd", function() P.applyPiece(m) end, "primary"),
         undo = button("IGUI_MSH_Select_Undo", function() P.undo(m) end),
         clear = button("IGUI_MSH_Select_Clear", function() P.clear(m) end),
-        cancel = button("UI_Cancel", function() P.back(m) end),
-        -- 重新框選的預檢頁不是「建立安全屋」（2026-10-12 實機截圖）；確認頁另有〔改用新範圍〕；升級的就寫〔升級〕
-        create = button(m.upgradeFrom and "IGUI_MSH_Create_ConfirmUpgrade"
-            or m.mode == "redraw" and "IGUI_MSH_Create_RedrawBtn" or "IGUI_MSH_Create_CreateBtn",
-            function() P.toConfirm(m) end, "primary"),
+        cancel = button("UI_Cancel", function() cancel(m) end),
+        expand = button("IGUI_MSH_Create_Expand", function()
+            v.expanded = not v.expanded
+            V.layout(v)
+        end, "ghost"),
         recheck = button("IGUI_MSH_Create_Recheck", function() P.recheck(m, now()) end),
         pay = button("IGUI_MSH_Create_Pay", function()
             local ok, err = pcall(MSH.SlotsWindow.open, { tier = m.tier })
             if not ok then MSH.log("SlotsWindow.open failed: " .. tostring(err)) end
         end),
+        -- 預檢通過那頁就是確認頁：一鍵 toConfirm＋submit（名稱不合規則時停在 confirm、同一頁標出來）
         confirm = button(confirmKey(m), function()
+            if m.phase == P.PREVIEW then P.toConfirm(m) end
             P.submit(m, v.field:getText())
         end, "primary"),
         query = button("IGUI_MSH_Create_Query", function() P.queryResult(m) end, "primary"),
@@ -1113,7 +1251,8 @@ function V.build(m, UI)
     local tm = getTextManager()
     local sw = getCore():getScreenWidth()
     local w = math.max(W_MIN, math.min(W_MAX, sw - 40))
-    local v = { m = m, UI = UI, theme = theme, colors = theme.colors, w = w, innerW = w - PAD * 2, lines = {},
+    local v = { m = m, UI = UI, theme = theme, colors = theme.colors, w = w, innerW = w - PAD * 2, lines = {}, boxes = {},
+        tm = tm, inset = 0, padR = 0,
         lineH = tm:getFontHeight(FONT) + 2, wrapOK = caps.textWrap == true and UI.Text ~= nil and UI.Text.wrap ~= nil,
         invalidOK = caps.textFieldInvalid == true }
     v.iconDY = math.floor((v.lineH - 2 - ICON) / 2)
