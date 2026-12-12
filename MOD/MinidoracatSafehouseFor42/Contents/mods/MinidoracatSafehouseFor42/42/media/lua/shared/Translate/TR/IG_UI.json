@@ -755,7 +755,7 @@
     "IGUI_MSH_Vehicle_Blocked": "Bu güvenli eve giremezsiniz, araçla da giremezsiniz.",
     "IGUI_MSH_Vehicle_BlockedRider": "Araçtaki birisi bu güvenli eve giremiyor, bu yüzden araç içeri giremez.",
     "IGUI_MSH_Ladder_Blocked": "Bu güvenli eve giremezsiniz, merdivenle de giremezsiniz.",
-    "IGUI_MSH_WhatsNew": "Güvenli ev pencereleri yeniden düzenlendi. Kontrol geçerse aynı sayfada hemen oluşturabilir, yönetim penceresinde sıradaki adımı görebilirsiniz.",
+    "IGUI_MSH_WhatsNew": "Yeni güvenli ev düzeni: kontrol sayfasında hemen oluşturun; yönetim penceresi sıradaki adımı gösterir.",
     "IGUI_MSH_Code_Generic": "Sunucu isteği reddetti (%1).",
     "IGUI_MSH_Alert_Title": "Güvenli ev",
     "IGUI_MSH_Alert_Generic": "Sunucu güvenli ev bildirimi: %1",

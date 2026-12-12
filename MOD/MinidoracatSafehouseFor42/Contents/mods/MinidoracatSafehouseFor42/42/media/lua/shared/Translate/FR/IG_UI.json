@@ -755,7 +755,7 @@
     "IGUI_MSH_Vehicle_Blocked": "Vous ne pouvez pas entrer dans cet abri, même en véhicule.",
     "IGUI_MSH_Vehicle_BlockedRider": "Quelqu'un dans ce véhicule ne peut pas entrer dans cet abri : le véhicule ne peut pas y aller.",
     "IGUI_MSH_Ladder_Blocked": "Vous ne pouvez pas entrer dans cet abri, même par une échelle.",
-    "IGUI_MSH_WhatsNew": "Nouvelle mise en page des fenêtres d'abri. Si la vérification réussit, vous créez directement sur la même page, et le gestionnaire indique quoi faire ensuite.",
+    "IGUI_MSH_WhatsNew": "Nouvelle mise en page des abris : créez sur la page de vérification ; le gestionnaire indique la suite.",
     "IGUI_MSH_Code_Generic": "Le serveur a refusé la demande (%1).",
     "IGUI_MSH_Alert_Title": "Abri",
     "IGUI_MSH_Alert_Generic": "Avis du serveur sur les abris : %1",
