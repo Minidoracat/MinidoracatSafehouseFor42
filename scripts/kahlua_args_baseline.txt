@@ -2,11 +2,12 @@
 # python scripts/verify_mod.py --rebase-args。不要為了讓新的呼叫通過而重跑：少的補 nil 傳齊，
 # 或把選用參數改成 ... 接。只有確定呼叫的是 Java 方法，或最後一個引數的呼叫確定每條路都回夠多個值
 # （key 裡是 ~，後面是那個呼叫的函式名）才加進來。
-5	client/MinidoracatSafehouse/AdminPanel.lua|boolField|3<5
-14	client/MinidoracatSafehouse/AdminPanel.lua|button|4<5
+# key 的個數後面有 v＝被呼叫的函式有 ...：--rebase-args 不會加這種行，只保留手寫的（確定呼叫的不是
+# 那個函式才寫，另加一行 # 註明是哪個 key 與查證依據）。
+2	client/MinidoracatSafehouse/AdminPanel.lua|boolField|3<5
 3	client/MinidoracatSafehouse/AdminPanel.lua|cell|4<5
 1	client/MinidoracatSafehouse/AdminPanel.lua|codeText|1<2
-2	client/MinidoracatSafehouse/AdminPanel.lua|enumField|4<5
+1	client/MinidoracatSafehouse/AdminPanel.lua|enumField|4<5
 1	client/MinidoracatSafehouse/AdminPanel.lua|fixCommands|1<2
 1	client/MinidoracatSafehouse/AdminPanel.lua|label|2<4
 1	client/MinidoracatSafehouse/AdminPanel.lua|label|2~4|AP.foreignName
@@ -17,14 +18,13 @@
 1	client/MinidoracatSafehouse/AdminPanel.lua|loadSide|1<2
 1	client/MinidoracatSafehouse/AdminPanel.lua|loadSide|1~2|AP.effective
 1	client/MinidoracatSafehouse/AdminPanel.lua|numField|4~5|AP.deedFieldW
-4	client/MinidoracatSafehouse/AdminPanel.lua|numField|4~5|AP.fieldW
+1	client/MinidoracatSafehouse/AdminPanel.lua|numField|4~5|AP.fieldW
 3	client/MinidoracatSafehouse/AdminPanel.lua|numberTextW|2<3
 4	client/MinidoracatSafehouse/AdminPanel.lua|planField|5~6|AP.planFieldW
-16	client/MinidoracatSafehouse/AdminPanel.lua|row|1<2
 1	client/MinidoracatSafehouse/AdminPanel.lua|say|2<3
 10	client/MinidoracatSafehouse/AdminPanel.lua|send|3<4
 1	client/MinidoracatSafehouse/AdminPanel.lua|settingTable|6<7
-68	client/MinidoracatSafehouse/AdminPanel.lua|text|3<4
+64	client/MinidoracatSafehouse/AdminPanel.lua|text|3<4
 1	client/MinidoracatSafehouse/AdminPanel.lua|ui|1<2
 1	client/MinidoracatSafehouse/Client.lua|get|1<2
 2	client/MinidoracatSafehouse/Client.lua|refreshList|0<1
@@ -47,16 +47,8 @@
 1	client/MinidoracatSafehouse/IndoorPanel.lua|send|3<4
 1	client/MinidoracatSafehouse/IndoorPanel.lua|ui|1<2
 15	client/MinidoracatSafehouse/ManagerWindow.lua|addWrapped|6<7
-7	client/MinidoracatSafehouse/ManagerWindow.lua|add|4<6
-2	client/MinidoracatSafehouse/ManagerWindow.lua|add|5<6
-5	client/MinidoracatSafehouse/ManagerWindow.lua|button|4<7
-5	client/MinidoracatSafehouse/ManagerWindow.lua|button|5<7
-10	client/MinidoracatSafehouse/ManagerWindow.lua|button|6<7
 5	client/MinidoracatSafehouse/ManagerWindow.lua|codeText|1<2
-16	client/MinidoracatSafehouse/ManagerWindow.lua|infoRow|6<7
 1	client/MinidoracatSafehouse/ManagerWindow.lua|listContains|3~4|p:getY
-5	client/MinidoracatSafehouse/ManagerWindow.lua|measure|1<2
-2	client/MinidoracatSafehouse/ManagerWindow.lua|measure|1~2|getText
 4	client/MinidoracatSafehouse/ManagerWindow.lua|mutate|3~4|getText
 2	client/MinidoracatSafehouse/ManagerWindow.lua|open|0<1
 3	client/MinidoracatSafehouse/ManagerWindow.lua|refreshList|0<1
@@ -73,17 +65,12 @@
 1	client/MinidoracatSafehouse/Ranges.lua|get|1<2
 1	client/MinidoracatSafehouse/Ranges.lua|listContains|3<4
 4	client/MinidoracatSafehouse/SharingPage.lua|addWrapped|6<7
-5	client/MinidoracatSafehouse/SharingPage.lua|add|4<6
-2	client/MinidoracatSafehouse/SharingPage.lua|add|5<6
-3	client/MinidoracatSafehouse/SharingPage.lua|button|4<5
 1	client/MinidoracatSafehouse/SharingPage.lua|mutate|3<4
 2	client/MinidoracatSafehouse/SharingPage.lua|mutate|3~4|getText
 1	client/MinidoracatSafehouse/SharingPage.lua|send|3<4
-4	client/MinidoracatSafehouse/SlotsWindow.lua|button|4<5
 2	client/MinidoracatSafehouse/SlotsWindow.lua|codeText|1<2
 2	client/MinidoracatSafehouse/SlotsWindow.lua|confirmAuto|5<6
 1	client/MinidoracatSafehouse/SlotsWindow.lua|endSummary|1<2
-4	client/MinidoracatSafehouse/SlotsWindow.lua|row|1<2
 4	client/MinidoracatSafehouse/SlotsWindow.lua|say|2<3
 2	client/MinidoracatSafehouse/SlotsWindow.lua|startQuote|5<7
 1	client/MinidoracatSafehouse/SlotsWindow.lua|startQuote|6<7
@@ -104,18 +91,14 @@
 1	client/MinidoracatSafehouse/VehiclesClient.lua|get|1<2
 1	client/MinidoracatSafehouse/VehiclesClient.lua|toast|2<4
 1	client/MinidoracatSafehouse/ZombieSync.lua|get|1<2
-3	client/MinidoracatSafehouse/ZoneList.lua|button|4<5
 3	client/MinidoracatSafehouse/ZoneList.lua|label|3<4
 1	client/MinidoracatSafehouse/ZoneList.lua|listContains|3<4
-3	client/MinidoracatSafehouse/ZoneList.lua|row|1<2
 2	client/MinidoracatSafehouse/ZoneList.lua|say|2<3
 1	client/MinidoracatSafehouse/ZoneList.lua|send|3<4
 24	client/MinidoracatSafehouse/ZoneList.lua|text|3<4
 3	client/MinidoracatSafehouse/ZoneList.lua|ui|1<2
-7	client/MinidoracatSafehouse/ZonePanel.lua|button|4<5
 4	client/MinidoracatSafehouse/ZonePanel.lua|label|3<4
 1	client/MinidoracatSafehouse/ZonePanel.lua|reasonOf|2<3
-5	client/MinidoracatSafehouse/ZonePanel.lua|row|1<2
 1	client/MinidoracatSafehouse/ZonePanel.lua|setPreview|2<5
 1	client/MinidoracatSafehouse/ZonePanel.lua|shapeError|1<2
 16	client/MinidoracatSafehouse/ZonePanel.lua|text|3<4

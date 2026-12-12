@@ -313,7 +313,9 @@ function W.new(UI)
 end
 
 -- 框架按鈕（先 addChild 再移位：pitfalls.md UI「先 setX 再 addChild 會被夾在螢幕內」）
-function W:button(parent, title, onClick, target, style, icon, width)
+-- style、icon、width 選用，用 ... 接：Kahlua 少傳的參數不保證是 nil（pz-family-docs/pitfalls.md「選用參數用 ... 接」）
+function W:button(parent, title, onClick, target, ...)
+    local style, icon, width = ...
     local b = self.UI.Button.new({ x = 0, y = 0, width = width, height = self.ch, title = title, style = style, icon = icon,
         theme = self.theme, target = target or self, onClick = onClick })
     parent:addChild(b)

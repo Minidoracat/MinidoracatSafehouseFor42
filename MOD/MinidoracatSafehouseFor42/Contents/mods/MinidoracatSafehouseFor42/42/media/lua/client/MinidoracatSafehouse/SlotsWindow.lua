@@ -214,9 +214,11 @@ function Flow:row(ctrls, ...)
     self.y = rowY + rowH + K.GAP
 end
 
--- icon＝框架 Icons 的 key（只放圖示時 title 給 ""，tooltip 由呼叫端設）
-function Flow:button(key, title, target, onClick, style, ...)
-    local UI, theme, icon = self.UI, self.theme, ...
+-- style、icon 選用（icon＝框架 Icons 的 key；只放圖示時 title 給 ""，tooltip 由呼叫端設）
+-- 選用參數用 ... 接：Kahlua 不替 vararg 函式少傳的固定參數補 nil（pz-family-docs/pitfalls.md）
+function Flow:button(key, title, target, onClick, ...)
+    local style, icon = ...
+    local UI, theme = self.UI, self.theme
     local b = self:get(key, function()
         return UI.Button.new({ x = 0, y = 0, title = title, style = style, theme = theme, target = target, onClick = onClick,
             icon = icon })
