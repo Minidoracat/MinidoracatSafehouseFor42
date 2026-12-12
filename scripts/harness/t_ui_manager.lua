@@ -113,8 +113,12 @@ return function(T)
         function e:getText() return self.text end
         function e:setWidth(v) self.width = v end
         function e:setHeight(v) self.height = v end
-        function e:clear() self.texts = {} end
-        function e:add(t) self.texts = self.texts or {}; self.texts[#self.texts + 1] = t end
+        function e:clear() self.texts, self.rows, self.cards = {}, {}, {} end
+        function e:add(t, x, y, token)
+            self.texts = self.texts or {}; self.texts[#self.texts + 1] = t
+            self.rows = self.rows or {}; self.rows[#self.rows + 1] = { text = t, x = x, y = y, token = token }
+        end
+        function e:card(x, y, w, h) self.cards = self.cards or {}; self.cards[#self.cards + 1] = { x = x, y = y, w = w, h = h } end
         return e
     end
     -- 框架 VirtualList 的替身：記列、游標與尺寸（滑鼠派送不跑，測試直接呼叫頁面的 click 與清單的回呼）
@@ -150,10 +154,19 @@ return function(T)
             Focus = { modifiers = function() return mods[1], mods[2] end, focusControl = function() end } } }
     function host:newLines() return el() end
     function host:button(_, title) local b = el(); b.title = title; return b end
-    function host:place(e) e.visible = true end
+    function host:place(e, x, y) e.visible, e.x, e.y = true, x, y end
     function host:fit(s) return s end
-    function host:flow(items, x0, y) for _, e in ipairs(items) do e.visible = true end return y + self.ch end
-    function host:addWrapped(L, text, x, y) L:add(text) return y + self.fh end
+    function host:measure(s) return #s * 7 end
+    function host:flow(items, x0, y, w)   -- 同 W:flow：放不下就換行
+        local x = x0
+        for _, e in ipairs(items) do
+            if x > x0 and x + e.width > x0 + w then x, y = x0, y + self.ch + self.GAP end
+            e.visible, e.x, e.y = true, x, y
+            x = x + e.width + self.GAP
+        end
+        return y + self.ch
+    end
+    function host:addWrapped(L, text, x, y, _, token) L:add(text, x, y, token) return y + self.fh end
     function host:mutate(command, args, okText, onOk) sent = { command = command, args = args, onOk = onOk } return true end
     local errors = 0
     function host:say(text, token)
@@ -470,6 +483,37 @@ return function(T)
     check(page.modes.TAKE == nil and chip("TAKE").active and chip("TAKE").title == page.names.TAKE,
         "重抓後三位都有了：「加給全部」自己消失，chip 顯示全部都有")
 
+    T.section("SharingPage：表單包成卡、貼捲動區底；標題列右側寫要加／拿掉，〔套用〕在左、〔停止分享〕貼卡右（share-var1，使用者 2026-12-12）")
+    do
+        local function line(text)
+            for _, r in ipairs(page.lines.rows) do if r.text == text then return r end end
+            return nil
+        end
+        page.modes = { INVITE = "remove" }
+        host:layout()
+        check(line("IGUI_MSH_Share_EditMany|3") ~= nil, "卡標題寫選了幾位")
+        local stubbed = getText
+        getText = function(k) return (k:match("[^_]+$")) end   -- 短字：標題與摘要排得進同一列
+        host:layout()
+        local save, stop, card = page.btnSave, page.btnStop, page.lines.cards[#page.lines.cards]
+        local head, rem = line("EditMany"), line("Removing")
+        check(card and card.x == 0 and card.w == 400 and card.y + card.h == 300 and head and head.x == 12,
+            "表單是一張卡，貼在捲動區底（300）；內容縮排卡的內距")
+        check(rem and rem.y == head.y and rem.x + #rem.text * 7 == 388 and rem.token == "errorText",
+            "要拿掉的權限寫在卡標題列右側、貼卡內右緣")
+        check(save.x == 12 and stop.x + stop.width == 388 and save.y == stop.y and save.x + save.width < stop.x,
+            "〔套用〕在卡內左緣、〔停止分享〕貼卡內右緣，同列不疊")
+        stop.width = 60
+        page:layout(host.detail, 0, 0, 120)
+        head, rem = line("EditMany"), line("Removing")
+        check(rem and rem.y > head.y and save.x == 12 and stop.y > save.y and stop.x + stop.width == 108,
+            "窄（卡內 96）：摘要換到 chip 下面；兩顆按鈕放不下時〔停止分享〕換行、照樣靠右")
+        stop.width = 40
+        getText = stubbed
+        page.modes = {}
+        host:layout()
+    end
+
     T.section("SharingPage：停止分享先確認（danger；使用者 2026-10-20）")
     sent, dialogs = nil, {}
     SP.Page.onStop(page)
@@ -501,12 +545,13 @@ return function(T)
     getText = realArgs
     page:clearPicks()
 
-    T.section("ManagerWindow：重新框選按鈕顯示剩幾次")
+    T.section("ManagerWindow：重新框選按鈕寫剩餘時間，剩幾次寫在「範圍」列（mgr-var1）")
     local realGetText = getText
     getText = function(k, a, b) return k .. "|" .. tostring(a) .. "|" .. tostring(b) end
-    check(MW.redrawTitle(125000, 4) == "IGUI_MSH_Manager_RedrawTimes|2:05|4", "有 redrawsLeft：時間與剩幾次一起顯示")
-    check(MW.redrawTitle(125000, nil) == "IGUI_MSH_Manager_Redraw|2:05|nil", "舊伺服器沒有 redrawsLeft：只顯示時間")
-    check(string.gsub(MW.redrawTitle(125000, 4), "%d", "0") == string.gsub(MW.redrawTitle(9000, 4), "%d", "0"),
+    check(MW.redrawTitle(125000) == "IGUI_MSH_Manager_Redraw|2:05|nil", "按鈕：只寫剩餘時間")
+    check(MW.rangeText(125000, 4) == "IGUI_MSH_Manager_RedrawsLeft|4|nil" and MW.rangeText(125000, nil) == ""
+        and MW.rangeText(0, 4) == "", "範圍列：有 redrawsLeft 才寫還能幾次；舊伺服器或時限過了空白")
+    check(string.gsub(MW.redrawTitle(125000), "%d", "0") == string.gsub(MW.redrawTitle(9000), "%d", "0"),
         "倒數量寬的字串固定（數字換 0 後每秒都一樣）")
     getText = realGetText
 
@@ -804,11 +849,12 @@ return function(T)
         return setmetatable({ x = x or 0, y = y or 0, width = w or 60, height = h or 20, visible = true, kids = {} }, self)
     end
     for _, k in ipairs({ "initialise", "bringToTop", "drawText", "drawRect", "drawRectBorder", "drawTextureScaled",
-        "setTooltip", "setActive", "setStyle", "setIconColor", "setItemVisible", "setSelected", "setSelectedIndex",
+        "setTooltip", "setActive", "setIconColor", "setItemVisible", "setSelected", "setSelectedIndex",
         "scrollTo", "setYScroll", "setCapture", "removeFromUIManager", "setInvalid", "setItemLabel" }) do
         W0[k] = function() end
     end
     function W0:addChild(k) self.kids[#self.kids + 1] = k; k.parent = self end
+    function W0:setStyle(s) self.style = s end
     function W0:addToUIManager() self.added = true end
     function W0:setVisible(v) self.visible = v end
     function W0:getIsVisible() return self.visible end
@@ -932,7 +978,7 @@ return function(T)
         end
         bottom = math.max(bottom, win.fillBox.y + win.fillBox.height)
         local inRow = true
-        for _, b in ipairs({ win.btnRefresh, win.btnSlots, win.btnCreate, win.btnAdmin }) do
+        for _, b in ipairs({ win.btnRefresh, win.btnSlots, win.btnIndoor, win.btnCreate, win.btnAdmin }) do
             if b.visible and (b.x < 0 or b.x + b.width > BW) then inRow = false end
         end
         local listOk = win.list.visible and win.list.height >= win.rowH * 2 + MW.LIST_PAD * 2
@@ -967,6 +1013,36 @@ return function(T)
     eb = math.max(eb, e.fillBox.y + e.fillBox.height)
     check(e.rangesBox.visible and e.fillBox.visible and eb <= footY,
         "沒有安全屋、最小大小：說明與〔建立安全屋〕底下的範圍那塊（含整片顯示）在頁尾上面（" .. eb .. " ≤ " .. footY .. "）")
+
+    T.section("ManagerWindow：上列分主次（mgr-var1，使用者 2026-12-12）")
+    do
+    local function topRow(win)
+        local shown, primaries = {}, 0
+        for _, k in ipairs({ "btnRefresh", "btnSlots", "btnIndoor", "btnCreate", "btnAdmin" }) do
+            local btn = win[k]
+            if btn.visible then
+                shown[#shown + 1] = btn
+                if btn.style == "primary" then primaries = primaries + 1 end
+            end
+        end
+        table.sort(shown, function(p, q) return p.x < q.x end)
+        local names = {}
+        for _, btn in ipairs(shown) do
+            for _, k in ipairs({ "btnRefresh", "btnSlots", "btnIndoor", "btnCreate", "btnAdmin" }) do
+                if win[k] == btn then names[#names + 1] = k end
+            end
+        end
+        return table.concat(names, ","), primaries
+    end
+    local order, primaries = topRow(a)
+    check(primaries == 1 and a.btnCreate.style == "primary" and order:find("^btnCreate,btnSlots") ~= nil
+        and order:find("btnRefresh$") ~= nil, "上列只有〔建立安全屋〕一顆主按鈕、排最左，〔重新整理〕排最右（" .. order .. "）")
+    check(a.btnRefresh.title == "" and a.btnRefresh.icon == "reload" and a.btnRefresh.width == a.ch,
+        "〔重新整理〕只有圖示（方形，說明在 tooltip）")
+    local _, emptyPrimaries = topRow(e)
+    check(emptyPrimaries == 0 and e.btnCreate.style == "normal" and e.btnCreateEmpty.style == "primary",
+        "沒有安全屋：主按鈕是空狀態的〔建立安全屋〕，上列那顆退一般樣式")
+    end
 
     T.section("ManagerWindow：在地面顯示範圍六顆 chip（含禁建區、道路豁免區）、chip 下一列〔整片顯示〕（使用者 2026-10-16）")
     local kinds, chipBottom = {}, 0
@@ -1103,6 +1179,108 @@ return function(T)
     check(CPm.spawnFix == true and MSH.CreatePanel.redrawHint(CPm) == "IGUI_MSH_Create_SpawnFixHint"
         and MSH.CreatePanel.redrawHint(MSH.CreatePanel.newModel({ mode = "redraw", claimId = 501 })) == "IGUI_MSH_Create_RedrawHint",
         "建立面板：讓出時說明換成讓出出生點範圍，一般重新框選照舊")
+
+    T.section("ManagerWindow：概覽 mgr-var1（狀態卡、兩欄資料、閒置／重生點／範圍各帶按鈕、分隔線下危險操作；使用者 2026-12-12）")
+    do
+        local function showAll()
+            if rw.selectedId ~= 501 then rw:select(501) end
+            rw:loadDetail()
+            local req = T.clientSent[#T.clientSent]
+            T.fire("OnServerCommand", MSH.MODULE, "result", { command = "detail", requestId = req.args.requestId, ok = true,
+                code = "OK", claimId = 501, revision = 5, title = "house 1", rects = { { x = 100, y = 100, w = 10, h = 10 } },
+                actorRole = "owner", bits = MSH.SHARE_ALL, lifecycle = "active", healthSummary = "PROTECTED",
+                source = "deed", deedTier = 1, grants = { { user = "bob", bits = 1 }, { user = "cara", bits = 1 } },
+                respawn = { allowed = true }, idle = { kind = "free", days = 14, remainingMs = 3 * 86400000 },
+                actions = { redrawRemainingMs = 600000, redrawsLeft = 3, canRelease = true } })
+        end
+        local function row(key)
+            for _, r in ipairs(rw.lines.rows) do if r.text == key then return r end end
+            return nil
+        end
+        -- 這一列的標籤與按鈕同列（標籤的 y 落在按鈕高度內、按鈕同一個 y），最後一顆的右緣貼內容區右緣
+        local function sameRow(key, btns, cw)
+            local r = row(key)
+            local last = btns[#btns]
+            if r == nil or r.x ~= 0 then return false end
+            for _, btn in ipairs(btns) do
+                if not btn.visible or btn.y ~= last.y then return false end
+            end
+            return r.y >= last.y and r.y < last.y + last.height and last.x + last.width == cw
+        end
+        -- 概覽的按鈕彼此不疊、不出內容區，文字列不壓在按鈕底下（〔詳細〕旁的狀態字由 Text.fit 截，假框架不截，不算）
+        local function overlap(cw)
+            local shown = {}
+            for _, el in ipairs(rw.overviewWidgets) do
+                if el.visible and el ~= rw.idleHover then shown[#shown + 1] = el end
+            end
+            for i, p in ipairs(shown) do
+                if p.x < 0 or p.x + p.width > cw then return "out " .. tostring(p.title) end
+                for j = i + 1, #shown do
+                    local q = shown[j]
+                    if p.x < q.x + q.width and q.x < p.x + p.width and p.y < q.y + q.height and q.y < p.y + p.height then
+                        return "buttons " .. tostring(p.title) .. "/" .. tostring(q.title)
+                    end
+                end
+                if p ~= rw.btnDetails then
+                    for _, r in ipairs(rw.lines.rows) do
+                        if r.y + fw.fh > p.y and r.y < p.y + p.height and r.x < p.x + p.width
+                            and r.x + #r.text * fw.charW > p.x then
+                            return "text " .. r.text .. " under " .. tostring(p.title)
+                        end
+                    end
+                end
+            end
+            return nil
+        end
+        rw.win:setWidth(1200)
+        showAll()
+        local cw = rw.scroll:contentWidth()
+        local card = rw.lines.rects[1]
+        local rule = rw.lines.rects[2]
+        check(card and card.card and card.y == 0 and card.w == cw and rw.btnDetails.y + rw.btnDetails.height <= card.h,
+            "狀態卡：最上面一張卡，〔詳細〕在卡裡")
+        local role, loc = row("IGUI_MSH_Manager_Label_Role"), row("IGUI_MSH_Manager_Label_Location")
+        check(role and loc and role.x == 0 and loc.x > 0 and loc.y == role.y and row("IGUI_MSH_Manager_Label_Shares") ~= nil
+            and row("IGUI_MSH_Manager_Label_Status") == nil, "基本資料兩欄：身分與位置同一列，多一列分享人數；狀態改在卡裡")
+        check(sameRow("IGUI_MSH_Manager_Label_Respawn", { rw.btnRespawnSet }, cw),
+            "重生點：〔設為重生點〕和標籤同列、靠右")
+        check(sameRow("IGUI_MSH_Manager_Label_Range", { rw.btnRedraw, rw.btnUpgrade }, cw)
+            and row("IGUI_MSH_Manager_RedrawsLeft") ~= nil, "範圍：剩幾次寫在值，〔重新框選〕〔用地契升級〕同列靠右")
+        check(rule and not rule.card and rule.y < rw.btnRelease.y and sameRow("IGUI_MSH_Manager_Danger", { rw.btnRelease }, cw),
+            "危險操作：分隔線下，標籤在左、〔放棄安全屋〕靠右")
+        check(overlap(cw) == nil, "寬版：按鈕不疊、文字不壓在按鈕下（" .. tostring(overlap(cw)) .. "）")
+        rw.win:setWidth(860)
+        rw:layout()
+        for _, el in ipairs(rw.overviewWidgets) do el:setVisible(false) end
+        rw.lines:clear()
+        rw:layoutOverview(rw.detail, 260)
+        role, loc = row("IGUI_MSH_Manager_Label_Role"), row("IGUI_MSH_Manager_Label_Location")
+        check(role and loc and loc.x == 0 and loc.y > role.y and rw.btnRedraw.visible and rw.btnUpgrade.visible
+            and overlap(260) == nil, "窄（內容寬 260）：基本資料退單欄，放不下的按鈕換行，不疊、不出界（"
+            .. tostring(overlap(260)) .. "）")
+        rw:layout()
+    end
+
+    T.section("SharingPage：名單裡不能勾的列畫鎖頭，能勾的照舊是框（share-var1）")
+    do
+        local drew = {}
+        local icons, th = rw.UI.Icons, rw.theme
+        local realDraw, realFill, realBorder = icons.draw, th.fill, th.border
+        icons.draw = function(_, name) drew[#drew + 1] = name return true end
+        th.fill = function() end
+        th.border = function() drew[#drew + 1] = "box" end
+        local cell = rw.share.list.createCell(rw.share.list)
+        cell.isMouseOver = function() return false end
+        cell.width, cell.height, cell.text, cell.textY = 300, 26, "alice", 5
+        cell.row = { user = "alice", block = "owner" }
+        cell:render()
+        local locked = table.concat(drew, ",")
+        drew = {}
+        cell.row = { user = "zed" }
+        cell:render()
+        check(locked == "lock" and table.concat(drew, ",") == "box", "鎖定列：lock 圖示（" .. locked .. "）；可勾的列：空框")
+        icons.draw, th.fill, th.border = realDraw, realFill, realBorder
+    end
 
     T.section("ManagerWindow：閒置收回倒數、滑鼠提示與〔延長保留〕（使用者 2026-10-14）")
     local UIv, realGetText2, savedEco = MinidoracatUI.v1, getText, MinidoracatEconomy
