@@ -76,6 +76,16 @@ local function fakeUI()
     end
     local Tabs = class(Base)
     function Tabs:setSelected(id) self.selected = id end
+    -- 同框架 layoutTabs：沒給寬度的整列照字寬，換標籤就重量（fw.measureTabs 才量；平常照 fw.tabsW／60）
+    function fw.tabsWidth(items)
+        local w = 4
+        for _, it in ipairs(items) do w = w + #it.label * fw.charW + 26 end
+        return w
+    end
+    function Tabs:setItemLabel(id, label)
+        for _, it in ipairs(self.items) do if it.id == id then it.label = label end end
+        if self._autoWidth and fw.measureTabs then self.width = fw.tabsWidth(self.items) end
+    end
     local Win = class(Base)
     function Win:contentTop() return 24 end
     local Scroll = class(Base)
@@ -94,7 +104,10 @@ local function fakeUI()
         ScrollPanel = { new = function(o) return make(Scroll, o) end },
         Tabs = { new = function(o)
             local e = make(Tabs, o, 24)
-            if o.width == nil then e.width = fw.tabsW or e.width end   -- 沒給寬度＝整列字寬（同框架 layoutTabs）；長語言改 fw.tabsW
+            e._autoWidth = o.width == nil
+            if o.width == nil then   -- 沒給寬度＝整列字寬（同框架 layoutTabs）；長語言改 fw.tabsW
+                e.width = fw.tabsW or (fw.measureTabs and fw.tabsWidth(o.items)) or e.width
+            end
             return e
         end },
         Button = { new = function(o) return make(Button, o, 26) end },
@@ -297,9 +310,9 @@ return function(T)
     answer("adminClaims", { claims = { { claimId = 9, lifecycle = "quarantined", quarantineReason = "MISSING", owner = "eve" } } })
     answer("adminMigration", { migration = { state = "waiting", reason = "BSH_ACTIVE", adopted = 2,
         skipped = { OVER_CAP = 1, BAD_OWNER = 2 }, restored = 0, reattached = 0, file = "x/migration-completion.txt" } })
-    local rules = P.pages.rules and P.pages.rules.flow and P.pages.rules.flow.pool or {}
+    local rules = P.pages.status.flow.pool   -- 先看狀態頁的遷移區，下面換成規則頁
     check(rules["mw#1"] ~= nil and rules["ma#1"] ~= nil and rules["ms#1"] ~= nil and rules["mf#1"] ~= nil
-        and rules["mr#1"] == nil, "遷移區：等待原因、已接管、依原因略過、清單檔位置；沒有修補就不顯示")
+        and rules["mr#1"] == nil, "遷移區（狀態頁）：等待原因、已接管、依原因略過、清單檔位置；沒有修補就不顯示")
     -- 原版安全屋頁（Foreign.lua，使用者 2026-10-23 設計稿 safehouse-foreign-1023；同日改成自己一頁）
     local function sends(command)
         local n = 0
@@ -317,7 +330,8 @@ return function(T)
     local warnC, mutedC = P.theme.colors.warning, P.theme.colors.textMuted
     check(fp["fo#1"].text == "IGUI_MSH_Admin_ForeignStale" and fp["fo#1"].color == warnC
         and fp["fo:m#1"] ~= nil and fp["fo:m#1"]:isVisible(), "總數與超過天數（warning）、還有幾間沒列")
-    check(rules["fo#1"] == nil and rules.fo1 == nil, "原版安全屋自己一頁：規則頁沒有這一段")
+    check(rules["fo#1"] == nil and rules.fo1 == nil, "原版安全屋自己一頁：狀態頁（遷移）沒有這一段")
+    rules = P.pages.rules.flow.pool
     AP.select(P, "foreign")
     check(not P.barFlow.pool.apply:isVisible() and P.barFlow.pool.reload:isVisible(),
         "原版安全屋頁沒東西可套用：底列只有〔重新載入〕")
@@ -936,7 +950,32 @@ return function(T)
     local PT = AP.open({ tab = "rules" })
     check(PT.tabs.width >= 1000 and PT.tabs.x + PT.tabs.width <= PT.win.width,
         "分頁列比預設面板寬：面板跟著變寬，整列在框內（面板 " .. PT.win.width .. "）")
-    fw.tabsW, AP.panelWidth = nil, realPanelWidth
+    fw.tabsW = nil
+    -- 七頁不帶記號放得進預設面板，全部帶記號（未套用 ·、狀態 (!)）放不進：開窗就照帶記號的量，加上記號也不出框
+    do
+        local gt = getText
+        getText = function(k, a)
+            if string.find(k, "^IGUI_MSH_Admin_Tab_") then return "Tabname!" end
+            if k == "IGUI_MSH_Admin_TabDirty" or k == "IGUI_MSH_Admin_TabWarn" then return a .. " (!!!!)" end
+            return k
+        end
+        fw.measureTabs = true
+        AP.instance = nil
+        local PM = AP.open({ tab = "rules" })
+        local plain = fw.tabsWidth(PM.tabs.items)
+        for _, id in ipairs(AP.TABS) do   -- 會加記號的：狀態頁 (!)、有〔套用變更〕的頁 ·
+            AP.markTab(PM, id, id == "status" and "IGUI_MSH_Admin_TabWarn" or (AP.APPLY[id] and "IGUI_MSH_Admin_TabDirty" or nil))
+        end
+        local marked = fw.tabsWidth(PM.tabs.items)
+        check(#AP.TABS == 7 and AP.TABS[1] == "status" and plain + 24 <= AP.PANEL_W and marked + 24 > AP.PANEL_W
+            and PM.tabs.x + marked <= PM.win.width - PM.tabs.x and PM.tabs.width == PM.win.width - 2 * PM.tabs.x,
+            "七頁能加記號的全加上（" .. marked .. "）也在框內；換標籤後分頁列照舊撐滿整列（面板 " .. PM.win.width .. "）")
+        for _, id in ipairs(AP.TABS) do AP.markTab(PM, id, nil) end   -- 拿掉記號：字寬變窄，整列仍撐滿（不縮回字寬）
+        check(PM.tabs.width == PM.win.width - 2 * PM.tabs.x and fw.tabsWidth(PM.tabs.items) == plain,
+            "記號拿掉後分頁列仍撐滿整列（" .. PM.tabs.width .. "），不縮回字寬")
+        fw.measureTabs, getText, AP.instance = nil, gt, nil
+    end
+    AP.panelWidth = realPanelWidth
 
     T.section("AdminPanel：譯文變長時欄寬、按鈕寬與面板寬跟著量測")
     -- 量測模型：fakeUI 的 MeasureStringX＝字數 × 7。放法文／俄文長度等級的譯文，placeholder 比原本固定欄寬 52 長
@@ -1234,78 +1273,148 @@ return function(T)
                 current = { PlayerSafehouse = "true", AntiCheatSafeHouse = "4", SaveWorldEveryMinutes = "0",
                     ChatStreams = "s,r,sh,f", AllowCoop = "false" } } }
     end
-    local PF = AP.open({ tab = "rules" })
-    answer("adminOptions", blockedOptions())
-    local pool = PF.pages.rules.flow.pool
-    check(pool.hb1n.text == "PlayerSafehouse" and pool.hb1c.text == "true" and pool.hb1w.text == "false"
-        and pool.hb1r1.text == "IGUI_MSH_Admin_Need_PlayerSafehouse" and pool.hb2c.text == "4" and pool.hb2w.text == "3"
-        and pool["hx1#1"].text == "IGUI_MSH_Admin_Need_SandboxVars",
-        "必要設定一項一列（設定、目前值、建議值、原因）；沒有值可改的寫成段落")
-    check(pool.hw1n.text == "ChatStreams" and pool.hw1c.text == "s,r,sh,f" and pool.hw1w.text == "s,r,f"
-        and pool.hw2c.text == "0" and pool.hw2w.text == "10" and pool.hbh4:isVisible() and pool.hwh1 == nil,
-        "建議也排成表格、列出目前值與建議值；表頭只在第一張表")
-    check(pool.hb1c.x == pool.hw1c.x and pool.hb1w.x == pool.hw1w.x and pool.hb1r1.x == pool.hw2r1.x
-        and pool.hw1n.x + pool.hw1n.width < pool.hw1c.x and pool.hw1c.x + pool.hw1c.width < pool.hw1w.x
-        and pool.hw1w.x + pool.hw1w.width < pool.hb1r1.x,
-        "兩張表共用欄位：各欄上下對齊，照兩張表最寬的字排、不重疊")
-    check(pool.hfix == nil and pool.hw1a == nil and pool["hn#1"].text == "IGUI_MSH_Admin_FixNoPerm",
-        "帳號不能改伺服器設定：沒有〔修正伺服器設定〕也沒有〔套用〕，只請伺服器主改")
-    boss.canOptions = true
-    local wrapW, realWrap = {}, MinidoracatUI.v1.Text.wrap
-    MinidoracatUI.v1.Text.wrap = function(s, w) wrapW[s] = w return { s } end
-    AP.layoutPage(PF, "rules")
-    MinidoracatUI.v1.Text.wrap = realWrap
-    local flowW = PF.pages.rules.flow.width
-    check(pool.hfix ~= nil and pool.hfix:isVisible() and pool["hn#1"].text == "IGUI_MSH_Admin_FixHow" and pool.hb1a == nil,
-        "能改：必要設定有〔修正伺服器設定〕、沒有逐項按鈕")
-    check(pool.hw1a:isVisible() and pool.hw2a:isVisible() and pool.hw1a.x == pool.hw2a.x
-        and pool.hw1a.x + pool.hw1a.width <= flowW
-        and pool.hw1r1.x + wrapW.IGUI_MSH_Admin_Suggest_ChatStreams < pool.hw1a.x
-        and wrapW.IGUI_MSH_Admin_Need_PlayerSafehouse > wrapW.IGUI_MSH_Admin_Suggest_ChatStreams,
-        "建議設定每列最右一個〔套用〕：原因欄讓出按鈕的寬再換行（必要表沒有按鈕，原因欄照舊）")
-    check(pool.hw1a.y <= pool.hw1n.y and pool.hw1a.y + pool.hw1a.height >= pool.hw1n.y + pool.hw1n.height
-        and pool.hw2n.y >= pool.hw1a.y + pool.hw1a.height, "列高照按鈕高、字垂直置中，下一列不疊到按鈕")
-    fw.click(pool.hw2a)
-    check(fw.dialog.confirmText == "IGUI_MSH_Admin_ApplyOne" and #commands == 0, "〔套用〕先確認（確認鈕是〔套用〕），確認前不送")
-    fw.dialog.onResult(true)
-    check(#commands == 2 and commands[1] == '/changeoption SaveWorldEveryMinutes "10"' and commands[2] == "/reloadoptions"
-        and pool.hw1a.enabled == false and pool.hfix.enabled == false, "確認後只送那一項；等結果時全部按鈕停用")
-    T.advance(AP.FIX_WAIT_MS)
-    AP.onTick()
-    answer("adminOptions", blockedOptions({ "ChatStreams" }))
-    check(PF.message == "IGUI_MSH_Admin_FixDone" and not pool.hw2n:isVisible() and pool.hw1a.enabled == true,
-        "那一項改好了（必要設定還沒改也算）：說已修正、那一列消失、其他按鈕恢復")
-    commands = {}
-    pool["f:MaxShares"]:setText("7")
-    fw.click(pool.hfix)
-    fw.dialog.onResult(false)
-    check(#commands == 0, "確認框按取消：不送")
-    fw.click(pool.hfix)
-    check(fw.dialog.confirmText == "IGUI_MSH_Admin_Fix", "〔修正伺服器設定〕的確認鈕照舊")
-    fw.dialog.onResult(true)
-    check(#commands == 3 and commands[1] == '/changeoption PlayerSafehouse "false"'
-        and commands[2] == '/changeoption AntiCheatSafeHouse "3"' and commands[3] == "/reloadoptions"
-        and pool.hfix.enabled == false, "確認後送全部必要設定，等結果時按鈕停用")
-    local nOpt, nPlans = countCmd("adminOptions"), countCmd("adminPlans")
-    T.advance(AP.FIX_WAIT_MS - 1)
-    AP.onTick()
-    check(countCmd("adminOptions") == nOpt, "等滿 FIX_WAIT_MS 才重抓")
-    T.advance(1)
-    AP.onTick()
-    check(countCmd("adminOptions") == nOpt + 1 and countCmd("adminPlans") == nPlans, "時間到只重抓狀態")
-    answer("adminOptions", blockedOptions())
-    check(PF.message == "IGUI_MSH_Admin_FixLater" and pool.hfix.enabled == true, "還沒改好：說還沒生效、可以再按")
-    fw.click(pool.hfix)
-    fw.dialog.onResult(true)
-    T.advance(AP.FIX_WAIT_MS)
-    AP.onTick()
-    answer("adminOptions", { values = values, settingsWarnings = {}, resourceApi = false, parkingApi = false,
-        health = { blocked = false, blockers = {}, warnings = {}, wants = {} } })
-    check(PF.message == "IGUI_MSH_Admin_FixDone" and not pool.hfix:isVisible() and pool["hb#1"].text == "IGUI_MSH_Admin_Healthy",
-        "改好：說已修正、改顯示檢查通過")
-    check(pool["f:MaxShares"]:getText() == "7", "只重抓狀態：還沒套用的規則編輯留著")
-    AP.select(PF, "paid")
-    check(PF.message == nil, "換到別的分頁：上一頁的結果訊息（已修正）清掉")
+    do   -- 主函式的 local 已到 200 上限：這段的暫存在區塊結束時釋放
+        local PF = AP.open({ tab = "rules" })
+        answer("adminOptions", blockedOptions())
+        local pool, rpool = PF.pages.status.flow.pool, PF.pages.rules.flow.pool
+        function fw.tabOf(P, id)   -- 分頁標籤；下一段（未套用的變更）也用
+            for _, it in ipairs(P.tabs.items) do if it.id == id then return it.label end end
+        end
+        local tabOf = fw.tabOf
+        -- 設計稿 admin-v1：健檢表搬到狀態頁，規則頁頂只留一行結果與〔查看狀態〕；擋住時狀態頁籤加 (!)
+        check(tabOf(PF, "status") == "IGUI_MSH_Admin_TabWarn" and rpool.health.text == "IGUI_MSH_Admin_HealthLineBlocked"
+            and rpool.viewStatus:isVisible() and rpool.hfix == nil and rpool.hb1n == nil,
+            "暫停中：狀態頁籤加警告記號；規則頁頂一行「設定不完整」＋〔查看狀態〕，表格不在規則頁")
+        fw.click(rpool.viewStatus)
+        check(PF.current == "status" and PF.pages.status.sp:isVisible() and not PF.barFlow.pool.apply:isVisible(),
+            "按〔查看狀態〕切到狀態頁；狀態頁沒有〔套用變更〕（表格裡的〔套用〕立刻生效）")
+        check(pool.hb1n.text == "PlayerSafehouse" and pool.hb1c.text == "true" and pool.hb1w.text == "false"
+            and pool.hb1r1.text == "IGUI_MSH_Admin_Need_PlayerSafehouse" and pool.hb2c.text == "4" and pool.hb2w.text == "3"
+            and pool["hx1#1"].text == "IGUI_MSH_Admin_Need_SandboxVars",
+            "必要設定一項一列（設定、目前值、建議值、原因）；沒有值可改的寫成段落")
+        check(pool.hw1n.text == "ChatStreams" and pool.hw1c.text == "s,r,sh,f" and pool.hw1w.text == "s,r,f"
+            and pool.hw2c.text == "0" and pool.hw2w.text == "10" and pool.hbh4:isVisible() and pool.hwh1 == nil,
+            "建議也排成表格、列出目前值與建議值；表頭只在第一張表")
+        check(pool.hb1c.x == pool.hw1c.x and pool.hb1w.x == pool.hw1w.x and pool.hb1r1.x == pool.hw2r1.x
+            and pool.hw1n.x + pool.hw1n.width < pool.hw1c.x and pool.hw1c.x + pool.hw1c.width < pool.hw1w.x
+            and pool.hw1w.x + pool.hw1w.width < pool.hb1r1.x,
+            "兩張表共用欄位：各欄上下對齊，照兩張表最寬的字排、不重疊")
+        check(pool.hfix == nil and pool.hw1a == nil and pool["hn#1"].text == "IGUI_MSH_Admin_FixNoPerm",
+            "帳號不能改伺服器設定：沒有〔修正伺服器設定〕也沒有〔套用〕，只請伺服器主改")
+        boss.canOptions = true
+        local wrapW, realWrap = {}, MinidoracatUI.v1.Text.wrap
+        MinidoracatUI.v1.Text.wrap = function(s, w) wrapW[s] = w return { s } end
+        AP.layoutPage(PF, "status")
+        MinidoracatUI.v1.Text.wrap = realWrap
+        wrapW.flowW = PF.pages.status.flow.width
+        check(pool.hfix ~= nil and pool.hfix:isVisible() and pool["hn#1"].text == "IGUI_MSH_Admin_FixHow" and pool.hb1a == nil,
+            "能改：必要設定有〔修正伺服器設定〕、沒有逐項按鈕")
+        check(pool.hw1a:isVisible() and pool.hw2a:isVisible() and pool.hw1a.x == pool.hw2a.x
+            and pool.hw1a.x + pool.hw1a.width <= wrapW.flowW
+            and pool.hw1r1.x + wrapW.IGUI_MSH_Admin_Suggest_ChatStreams < pool.hw1a.x
+            and wrapW.IGUI_MSH_Admin_Need_PlayerSafehouse > wrapW.IGUI_MSH_Admin_Suggest_ChatStreams,
+            "建議設定每列最右一個〔套用〕：原因欄讓出按鈕的寬再換行（必要表沒有按鈕，原因欄照舊）")
+        check(pool.hw1a.y <= pool.hw1n.y and pool.hw1a.y + pool.hw1a.height >= pool.hw1n.y + pool.hw1n.height
+            and pool.hw2n.y >= pool.hw1a.y + pool.hw1a.height, "列高照按鈕高、字垂直置中，下一列不疊到按鈕")
+        fw.click(pool.hw2a)
+        check(fw.dialog.confirmText == "IGUI_MSH_Admin_ApplyOne" and #commands == 0, "〔套用〕先確認（確認鈕是〔套用〕），確認前不送")
+        fw.dialog.onResult(true)
+        check(#commands == 2 and commands[1] == '/changeoption SaveWorldEveryMinutes "10"' and commands[2] == "/reloadoptions"
+            and pool.hw1a.enabled == false and pool.hfix.enabled == false, "確認後只送那一項；等結果時全部按鈕停用")
+        T.advance(AP.FIX_WAIT_MS)
+        AP.onTick()
+        answer("adminOptions", blockedOptions({ "ChatStreams" }))
+        check(PF.message == "IGUI_MSH_Admin_FixDone" and not pool.hw2n:isVisible() and pool.hw1a.enabled == true,
+            "那一項改好了（必要設定還沒改也算）：說已修正、那一列消失、其他按鈕恢復")
+        commands = {}
+        rpool["f:MaxShares"]:setText("7")
+        fw.click(pool.hfix)
+        fw.dialog.onResult(false)
+        check(#commands == 0, "確認框按取消：不送")
+        fw.click(pool.hfix)
+        check(fw.dialog.confirmText == "IGUI_MSH_Admin_Fix", "〔修正伺服器設定〕的確認鈕照舊")
+        fw.dialog.onResult(true)
+        check(#commands == 3 and commands[1] == '/changeoption PlayerSafehouse "false"'
+            and commands[2] == '/changeoption AntiCheatSafeHouse "3"' and commands[3] == "/reloadoptions"
+            and pool.hfix.enabled == false, "確認後送全部必要設定，等結果時按鈕停用")
+        local nOpt, nPlans = countCmd("adminOptions"), countCmd("adminPlans")
+        T.advance(AP.FIX_WAIT_MS - 1)
+        AP.onTick()
+        check(countCmd("adminOptions") == nOpt, "等滿 FIX_WAIT_MS 才重抓")
+        T.advance(1)
+        AP.onTick()
+        check(countCmd("adminOptions") == nOpt + 1 and countCmd("adminPlans") == nPlans, "時間到只重抓狀態")
+        answer("adminOptions", blockedOptions())
+        check(PF.message == "IGUI_MSH_Admin_FixLater" and pool.hfix.enabled == true, "還沒改好：說還沒生效、可以再按")
+        fw.click(pool.hfix)
+        fw.dialog.onResult(true)
+        T.advance(AP.FIX_WAIT_MS)
+        AP.onTick()
+        answer("adminOptions", { values = values, settingsWarnings = {}, resourceApi = false, parkingApi = false,
+            health = { blocked = false, blockers = {}, warnings = {}, wants = {} } })
+        check(PF.message == "IGUI_MSH_Admin_FixDone" and not pool.hfix:isVisible() and pool["hb#1"].text == "IGUI_MSH_Admin_Healthy",
+            "改好：說已修正、改顯示檢查通過")
+        check(tabOf(PF, "status") == "IGUI_MSH_Admin_Tab_status" and rpool.health.text == "IGUI_MSH_Admin_Healthy",
+            "改好：狀態頁籤拿掉警告記號，規則頁頂那一行跟著改成檢查通過")
+        check(rpool["f:MaxShares"]:getText() == "7", "只重抓狀態：還沒套用的規則編輯留著")
+        AP.select(PF, "paid")
+        check(PF.message == nil, "換到別的分頁：上一頁的結果訊息（已修正）清掉")
+    end
+
+    T.section("AdminPanel：未套用的變更（設計稿 admin-v1：分頁標籤加記號、底列寫幾項）")
+    do
+        AP.instance = nil
+        local PD = AP.open({ tab = "rules" })
+        answer("adminOptions", { values = values, health = {}, settingsWarnings = {}, resourceApi = false, parkingApi = false })
+        local rp, bar, tabOf = PD.pages.rules.flow.pool, PD.barFlow.pool, fw.tabOf
+        AP.onTick()
+        check(tabOf(PD, "rules") == "IGUI_MSH_Admin_Tab_rules" and PD.pages.rules.pending == 0
+            and (bar.pending == nil or not bar.pending:isVisible()), "剛載入：沒有記號、底列不寫未套用")
+        -- 主函式的 local 已到 200 上限：這段的暫存都放在 s
+        local s = { n = countCmd("adminSetOptions"), k = 0, saved = {} }
+        for _, kv in ipairs({ { "ClaimGap", values.ClaimGap + 1 }, { "StorageReach", values.StorageReach + 2 } }) do
+            local f = rp["f:" .. kv[1]]
+            f:setText(tostring(kv[2]))
+            f.onChange(f, f:getText())
+        end
+        check(PD.dirty == true and tabOf(PD, "rules") == "IGUI_MSH_Admin_Tab_rules", "打字只設旗標，不在按鍵當下重算")
+        AP.onTick()
+        check(rp["f:StorageReach"].enabled == false and PD.pages.rules.pending == 2
+            and tabOf(PD, "rules") == "IGUI_MSH_Admin_TabDirty" and bar.pending:isVisible()
+            and tabOf(PD, "deeds") == "IGUI_MSH_Admin_Tab_deeds" and PD.dirty == nil,
+            "下一個 tick：規則頁籤加記號、底列寫未套用 2 項（反灰的遠距格數也算）；別頁不受影響")
+        fw.click(bar.apply)
+        s.ss = lastCmd("adminSetOptions")
+        for _ in pairs(s.ss and s.ss.args.changes or {}) do s.k = s.k + 1 end
+        check(countCmd("adminSetOptions") == s.n + 1 and s.k == PD.pages.rules.pending,
+            "底列的計數和〔套用變更〕實際送出的鍵數一樣（" .. s.k .. "）")
+        for k, v in pairs(values) do s.saved[k] = v end
+        s.saved.ClaimGap, s.saved.StorageReach = values.ClaimGap + 1, values.StorageReach + 2
+        answer("adminSetOptions", { values = s.saved })
+        AP.onTick()
+        check(PD.pages.rules.pending == 0 and tabOf(PD, "rules") == "IGUI_MSH_Admin_Tab_rules" and not bar.pending:isVisible(),
+            "套用成功：記號與未套用計數都清掉")
+        AP.instance = nil
+    end
+
+    T.section("AdminPanel：規則頁的卡片（設計稿 admin-v1，欄寬夠才分兩欄）")
+    do
+        AP.instance = nil
+        local PC = AP.open({ tab = "rules" })
+        answer("adminOptions", { values = values, health = {}, settingsWarnings = {}, resourceApi = false, parkingApi = false })
+        local cp = PC.pages.rules.flow.pool
+        local gapF, share, spawnF = cp["f:ClaimGap"], cp["h:share#1"], cp["f:NoZombieSpawn"]
+        check(share.x > gapF.x + gapF.width and share.y < gapF.y and cp["h:storage#1"].x < share.x
+            and spawnF.x > gapF.x + gapF.width,
+            "欄寬夠：分兩欄，右欄的卡（分享、殭屍）在左欄（間距、物品搜尋）右邊，不疊到左欄的欄位")
+        local gt = getText
+        getText = function(k, a) return string.find(k, "^Sandbox_") and string.rep("L", 80) or gt(k, a) end
+        AP.layoutPage(PC, "rules")
+        getText = gt
+        check(cp["h:area#1"].x == share.x and share.y > gapF.y and cp["h:storage#1"].y < cp["h:zombies#1"].y,
+            "選項名長到一欄放不下名字加欄位：退單欄，卡照順序往下排")
+        AP.instance = nil
+    end
 
     T.section("AdminPanel：管理員登入時安全屋變更已經暫停 → 補一則提示（開服就不符時沒有人在線，伺服器的提示送不到）")
     local nLogin, nToast = countCmd("adminOptions"), #fw.toasts

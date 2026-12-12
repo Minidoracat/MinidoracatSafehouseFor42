@@ -76,7 +76,7 @@ function K.newBackdrop(theme)
 end
 
 -- 以 key 重用元件的排版：每次 layout 從頭排，用到的顯示、這輪沒用到的藏起來（資料變了才排，不是每幀）。
--- x＝目前內容區兩側各多縮排多少（卡片裡是 K.PAD），文字與列都排在 x＋K.PAD 到 width－x－K.PAD 之間。
+-- x、r＝目前內容區左、右各多縮排多少（卡片裡各加 K.PAD；分欄時呼叫端直接設），文字與列都排在 x＋K.PAD 到 width－r－K.PAD 之間。
 -- cards＝會用 Flow:card／Flow:rule（建 flow 時就要放好底板，見 K.newBackdrop）
 local Flow = K.Flow or {}
 K.Flow = Flow
@@ -84,8 +84,8 @@ Flow.__index = Flow
 
 function K.flow(parent, UI, theme, ...)
     local cards = ...   -- 選用參數用 ... 接（Kahlua 不補 nil）
-    local F = setmetatable({ parent = parent, UI = UI, theme = theme, pool = {}, seen = {}, gen = 0, y = 0, width = 0, x = 0 },
-        Flow)
+    local F = setmetatable({ parent = parent, UI = UI, theme = theme, pool = {}, seen = {}, gen = 0, y = 0, width = 0, x = 0,
+        r = 0 }, Flow)
     if cards then
         F.backdrop = K.newBackdrop(theme)
         parent:addChild(F.backdrop)
@@ -94,7 +94,7 @@ function K.flow(parent, UI, theme, ...)
 end
 
 function Flow:begin(width)
-    self.gen, self.y, self.width, self.x = self.gen + 1, K.PAD, width, 0
+    self.gen, self.y, self.width, self.x, self.r = self.gen + 1, K.PAD, width, 0, 0
     local b = self.backdrop
     if b then
         b.n = 0
@@ -114,20 +114,20 @@ end
 
 -- 卡片：之後排的內容縮排進卡裡，到 Flow:cardEnd() 為止（不巢狀）。底色 card 是框架 rev 22 的色票，舊框架退回 well
 function Flow:card()
-    self.cardY, self.x, self.y = self.y, self.x + K.PAD, self.y + K.PAD
+    self.cardY, self.x, self.r, self.y = self.y, self.x + K.PAD, self.r + K.PAD, self.y + K.PAD
 end
 
 function Flow:cardEnd()
     local colors = self.theme.colors
     local h = self.y - self.cardY + K.PAD - K.GAP
-    self:rect(self.x, self.cardY, self.width - 2 * self.x, h, colors.card or colors.well)
-    self.x, self.y = self.x - K.PAD, self.cardY + h + K.GAP
+    self:rect(self.x, self.cardY, self.width - self.x - self.r, h, colors.card or colors.well)
+    self.x, self.r, self.y = self.x - K.PAD, self.r - K.PAD, self.cardY + h + K.GAP
 end
 
 -- 1 px 分隔線（內容區寬）
 function Flow:rule()
     local x = self.x + K.PAD
-    self:rect(x, self.y, self.width - 2 * x, 1, self.theme.colors.border)
+    self:rect(x, self.y, self.width - self.r - K.PAD - x, 1, self.theme.colors.border)
     self.y = self.y + 1 + K.GAP
 end
 
@@ -164,7 +164,7 @@ end
 function Flow:text(key, text, token, font)
     font = font or UIFont.Small
     local x = self.x + K.PAD
-    for i, line in ipairs(K.wrap(self.UI, text, self.width - 2 * x, font)) do
+    for i, line in ipairs(K.wrap(self.UI, text, self.width - self.r - K.PAD - x, font)) do
         local l = self:label(key .. "#" .. i, line, token, font)
         l:setX(x)
         l:setY(self.y)
@@ -174,11 +174,12 @@ function Flow:text(key, text, token, font)
 end
 
 -- 一列元件由左至右，放不下換行；列內垂直置中。trail＝最後幾個元件靠右（和前面的排在同一行時才搬）
-function Flow:row(ctrls, x0, ...)
-    local trail = ...
+-- x0、trail 都選填，用 ... 接（Kahlua 不補 nil，家族 pitfalls.md「選用參數用 ... 接」）
+function Flow:row(ctrls, ...)
+    local x0, trail = ...
     x0 = x0 or self.x + K.PAD
     local x, rowY, rowH, line = x0, self.y, 0, {}
-    local right = self.width - self.x - K.PAD
+    local right = self.width - self.r - K.PAD
     for _, c in ipairs(ctrls) do
         if x > x0 and x + c.width > right then
             for _, d in ipairs(line) do d:setY(rowY + math.floor((rowH - d.height) / 2)) end
