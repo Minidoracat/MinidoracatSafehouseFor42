@@ -9,7 +9,7 @@
     "IGUI_MSH_Admin_Tab_status": "Status",
     "IGUI_MSH_Admin_TabDirty": "%1 ·",
     "IGUI_MSH_Admin_TabWarn": "%1 (!)",
-    "IGUI_MSH_Admin_Pending": "%1 alterações não aplicadas",
+    "IGUI_MSH_Admin_Pending": "Alterações não aplicadas: %1",
     "IGUI_MSH_Admin_ViewStatus": "Ver status",
     "IGUI_MSH_Admin_HealthLineBlocked": "Configuração do servidor incompleta: as alterações de bases estão pausadas.",
     "IGUI_MSH_Admin_CardArea": "Espaçamento e tamanho",

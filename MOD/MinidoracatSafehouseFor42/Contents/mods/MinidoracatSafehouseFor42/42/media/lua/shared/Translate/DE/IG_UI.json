@@ -9,7 +9,7 @@
     "IGUI_MSH_Admin_Tab_status": "Status",
     "IGUI_MSH_Admin_TabDirty": "%1 ·",
     "IGUI_MSH_Admin_TabWarn": "%1 (!)",
-    "IGUI_MSH_Admin_Pending": "%1 Änderungen nicht übernommen",
+    "IGUI_MSH_Admin_Pending": "Nicht übernommene Änderungen: %1",
     "IGUI_MSH_Admin_ViewStatus": "Status anzeigen",
     "IGUI_MSH_Admin_HealthLineBlocked": "Servereinstellungen unvollständig: Safehouse-Änderungen sind pausiert.",
     "IGUI_MSH_Admin_CardArea": "Abstände und Größe",

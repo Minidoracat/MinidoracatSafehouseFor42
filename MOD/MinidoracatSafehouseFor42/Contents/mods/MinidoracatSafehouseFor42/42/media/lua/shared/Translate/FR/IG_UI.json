@@ -9,7 +9,7 @@
     "IGUI_MSH_Admin_Tab_status": "État",
     "IGUI_MSH_Admin_TabDirty": "%1 ·",
     "IGUI_MSH_Admin_TabWarn": "%1 (!)",
-    "IGUI_MSH_Admin_Pending": "%1 modifications non appliquées",
+    "IGUI_MSH_Admin_Pending": "Modifications non appliquées : %1",
     "IGUI_MSH_Admin_ViewStatus": "Voir l'état",
     "IGUI_MSH_Admin_HealthLineBlocked": "Réglages du serveur incomplets : les modifications d'abris sont suspendues.",
     "IGUI_MSH_Admin_CardArea": "Espacement et taille",

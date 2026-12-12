@@ -1135,7 +1135,10 @@ function W:layoutOverview(d, cw)
         item("Shares", shares)
     end
     local half = math.floor((cw - GAP * 3) / 2)
-    local hvx = math.min(self.labelW + GAP * 2, math.floor(half / 3))
+    -- 標籤欄照這張表自己的標籤量、不設 1/3 上限：上限會截掉 ES「Compartido con」（2026-12-12 實機）；放不下就退單欄
+    local ilw = 0
+    for _, it in ipairs(info) do ilw = math.max(ilw, measure(getText("IGUI_MSH_Manager_Label_" .. it[1]))) end
+    local hvx = ilw + GAP * 2
     local cols = half - hvx >= fh * 8 and 2 or 1
     local x2 = half + GAP * 3
     for i = 1, #info, cols do

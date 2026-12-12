@@ -9,7 +9,7 @@
     "IGUI_MSH_Admin_Tab_status": "Status",
     "IGUI_MSH_Admin_TabDirty": "%1 ·",
     "IGUI_MSH_Admin_TabWarn": "%1 (!)",
-    "IGUI_MSH_Admin_Pending": "%1 unapplied changes",
+    "IGUI_MSH_Admin_Pending": "Unapplied changes: %1",
     "IGUI_MSH_Admin_ViewStatus": "View status",
     "IGUI_MSH_Admin_HealthLineBlocked": "Server settings incomplete: safehouse changes are paused.",
     "IGUI_MSH_Admin_CardArea": "Spacing and size",

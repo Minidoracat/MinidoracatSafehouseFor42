@@ -9,7 +9,7 @@
     "IGUI_MSH_Admin_Tab_status": "Estado",
     "IGUI_MSH_Admin_TabDirty": "%1 ·",
     "IGUI_MSH_Admin_TabWarn": "%1 (!)",
-    "IGUI_MSH_Admin_Pending": "%1 cambios sin aplicar",
+    "IGUI_MSH_Admin_Pending": "Cambios sin aplicar: %1",
     "IGUI_MSH_Admin_ViewStatus": "Ver estado",
     "IGUI_MSH_Admin_HealthLineBlocked": "Ajustes del servidor incompletos: los cambios en los refugios están en pausa.",
     "IGUI_MSH_Admin_CardArea": "Distancias y tamaño",
