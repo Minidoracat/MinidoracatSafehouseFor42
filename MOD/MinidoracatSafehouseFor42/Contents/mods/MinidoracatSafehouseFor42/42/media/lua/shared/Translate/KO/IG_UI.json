@@ -709,7 +709,6 @@
     "IGUI_MSH_Share_RowManager": "'관리' 권한이 있는 다른 사람은 바꾸거나 제거할 수 없습니다.",
     "IGUI_MSH_Share_PickAll": "모두 선택",
     "IGUI_MSH_Share_PickClear": "선택 해제",
-    "IGUI_MSH_Share_Picked": "선택: %1명",
     "IGUI_MSH_Share_PickHint": "행을 클릭하면 한 명을 수정합니다. 체크 상자나 Ctrl+클릭으로 추가, Shift+클릭으로 범위 선택, Ctrl+A로 모두 선택합니다.",
     "IGUI_MSH_Share_EditOne": "%1의 권한",
     "IGUI_MSH_Share_EditMany": "%1명의 권한",

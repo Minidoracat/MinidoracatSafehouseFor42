@@ -709,7 +709,6 @@
     "IGUI_MSH_Share_RowManager": "不能修改或移除其他有「管理」權限的人。",
     "IGUI_MSH_Share_PickAll": "全選",
     "IGUI_MSH_Share_PickClear": "清除選取",
-    "IGUI_MSH_Share_Picked": "已選 %1 位",
     "IGUI_MSH_Share_PickHint": "點一下改一位；勾選框或 Ctrl+點加選，Shift+點選一段，Ctrl+A 全選。",
     "IGUI_MSH_Share_EditOne": "修改 %1 的權限",
     "IGUI_MSH_Share_EditMany": "修改 %1 位成員的權限",

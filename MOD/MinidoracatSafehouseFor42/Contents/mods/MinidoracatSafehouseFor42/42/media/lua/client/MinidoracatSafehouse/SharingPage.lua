@@ -575,9 +575,32 @@ function Page:layoutWith(d, x0, y0, w, cap, push)
     local textDy = math.floor((ch - fh) / 2)
     L:clear()
     host:place(L, x0, y0)
+    -- 第一列「目前分享給（N／M 人）」，有能勾的列時〔全選〕〔清除選取〕在同一列靠右（share-var1；選了幾位寫在下面的
+    -- 卡標題，不另寫「已選 N 位」）。同列放不下時按鈕換到下一行靠右，一行也放不下就從左邊換行
+    local rows = self:syncRows(d)   -- 先收斂選取：count、editable 這一列就要用
+    local n = self.count
+    local pickAll, pickClear = self.btnPickAll, self.btnPickClear
+    pickAll:setVisible(false)
+    pickClear:setVisible(false)
+    local current = getText("IGUI_MSH_Share_Current", #grants, limits.maxShares or "-")
     local y = 0
-    L:add(getText("IGUI_MSH_Share_Current", #grants, limits.maxShares or "-"), 0, y, "text")
-    y = y + fh + gap
+    if self.editable > 0 then
+        local bw = pickAll.width + gap + pickClear.width
+        local top = 0
+        if host:measure(current) + gap * 2 + bw > w then
+            L:add(host:fit(current, w), 0, 0, "text")
+            top = fh + gap
+        else
+            L:add(current, 0, textDy, "text")
+        end
+        local bx = math.max(0, w - bw)
+        y = host:flow({ pickAll, pickClear }, x0 + bx, y0 + top, w - bx) - y0 + gap
+        pickAll:setEnabled(n < self.editable)
+        pickClear:setEnabled(n > 0)
+    else
+        L:add(current, 0, y, "text")
+        y = y + fh + gap
+    end
 
     if type(fs) == "table" then
         local right = w
@@ -614,7 +637,6 @@ function Page:layoutWith(d, x0, y0, w, cap, push)
     end
 
     -- 名單：平常高度剛好放下每一列、不捲（整頁在捲動區裡）；cap 收短時名單自己捲
-    local rows = self:syncRows(d)
     self.listH = 0
     if #rows > 0 then
         local full = #rows * (ch + SP.ROW_GAP) + SP.ROW_GAP
@@ -629,22 +651,10 @@ function Page:layoutWith(d, x0, y0, w, cap, push)
         end
     end
 
-    -- 選取列（有能勾的列時）：「已選 N 位」、〔全選〕〔清除選取〕靠右，下一行操作說明（使用者 2026-10-20：勾選框給新手、
-    -- Ctrl／Shift 給熟手；清除不靠快捷鍵）。選了兩位以上就不再寫說明（下面的表單另有三態說明，省下的高度給表單）
-    local n = self.count
-    self.btnPickAll:setVisible(false)
-    self.btnPickClear:setVisible(false)
-    if self.editable > 0 then
-        y = y + gap
-        local right = w - self.btnPickClear.width
-        host:place(self.btnPickClear, x0 + right, y0 + y)
-        right = right - gap - self.btnPickAll.width
-        host:place(self.btnPickAll, x0 + right, y0 + y)
-        self.btnPickAll:setEnabled(n < self.editable)
-        self.btnPickClear:setEnabled(n > 0)
-        if n > 0 then L:add(host:fit(getText("IGUI_MSH_Share_Picked", n), right - gap), 0, y + textDy, "text") end
-        y = y + ch + gap
-        if n < 2 then y = host:addWrapped(L, getText("IGUI_MSH_Share_PickHint"), 0, y, w, "textMuted") end
+    -- 名單下面的操作說明（使用者 2026-10-20：勾選框給新手、Ctrl／Shift 給熟手；清除不靠快捷鍵）。選了兩位以上就不再寫
+    -- （下面的表單另有三態說明，省下的高度給表單）
+    if self.editable > 0 and n < 2 then
+        y = host:addWrapped(L, getText("IGUI_MSH_Share_PickHint"), 0, y + gap, w, "textMuted")
     end
 
     -- 表單：沒選＝新增分享；選一位＝改他的權限；選兩位以上＝一起改（使用者 2026-10-20 核准）。整個表單包成卡

@@ -709,7 +709,6 @@
     "IGUI_MSH_Share_RowManager": "「管理」権限を持つほかの人を変更したり外したりすることはできません。",
     "IGUI_MSH_Share_PickAll": "すべて選択",
     "IGUI_MSH_Share_PickClear": "選択を解除",
-    "IGUI_MSH_Share_Picked": "選択中：%1人",
     "IGUI_MSH_Share_PickHint": "行をクリックすると1人を編集します。チェックボックスかCtrl+クリックで追加、Shift+クリックで範囲選択、Ctrl+Aですべて選択します。",
     "IGUI_MSH_Share_EditOne": "%1の権限",
     "IGUI_MSH_Share_EditMany": "%1人の権限",

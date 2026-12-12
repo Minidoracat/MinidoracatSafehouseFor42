@@ -709,7 +709,6 @@
     "IGUI_MSH_Share_RowManager": "\"Yönetim\" izni olan diğer oyuncuları değiştiremez veya kaldıramazsınız.",
     "IGUI_MSH_Share_PickAll": "Tümünü seç",
     "IGUI_MSH_Share_PickClear": "Seçimi temizle",
-    "IGUI_MSH_Share_Picked": "Seçilen: %1",
     "IGUI_MSH_Share_PickHint": "Bir oyuncuyu düzenlemek için satıra tıklayın. Daha fazla eklemek için kutuları işaretleyin veya Ctrl+tık, aralık seçmek için Shift+tık, tümünü seçmek için Ctrl+A kullanın.",
     "IGUI_MSH_Share_EditOne": "İzinler: %1",
     "IGUI_MSH_Share_EditMany": "%1 oyuncunun izinleri",

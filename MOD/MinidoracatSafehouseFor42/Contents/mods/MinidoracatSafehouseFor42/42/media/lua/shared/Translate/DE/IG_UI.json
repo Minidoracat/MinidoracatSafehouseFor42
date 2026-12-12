@@ -709,7 +709,6 @@
     "IGUI_MSH_Share_RowManager": "Du kannst andere mit „Verwalten“ nicht ändern oder entfernen.",
     "IGUI_MSH_Share_PickAll": "Alle auswählen",
     "IGUI_MSH_Share_PickClear": "Auswahl aufheben",
-    "IGUI_MSH_Share_Picked": "Ausgewählt: %1",
     "IGUI_MSH_Share_PickHint": "Klicke auf eine Zeile, um einen Spieler zu bearbeiten. Mit den Kästchen oder Strg+Klick wählst du weitere aus, mit Umschalt+Klick einen Bereich, mit Strg+A alle.",
     "IGUI_MSH_Share_EditOne": "Rechte von %1",
     "IGUI_MSH_Share_EditMany": "Rechte von %1 Spielern",

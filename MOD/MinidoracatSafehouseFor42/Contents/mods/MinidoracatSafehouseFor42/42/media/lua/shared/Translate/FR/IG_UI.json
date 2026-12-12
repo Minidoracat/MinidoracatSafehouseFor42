@@ -709,7 +709,6 @@
     "IGUI_MSH_Share_RowManager": "Vous ne pouvez pas modifier ni retirer d'autres joueurs ayant « Gérer ».",
     "IGUI_MSH_Share_PickAll": "Tout sélectionner",
     "IGUI_MSH_Share_PickClear": "Effacer la sélection",
-    "IGUI_MSH_Share_Picked": "Sélectionnés : %1",
     "IGUI_MSH_Share_PickHint": "Cliquez sur une ligne pour modifier un joueur. Cochez les cases ou faites Ctrl+clic pour en ajouter, Shift+clic pour une plage, Ctrl+A pour tout sélectionner.",
     "IGUI_MSH_Share_EditOne": "Permissions de %1",
     "IGUI_MSH_Share_EditMany": "Permissions de %1 joueurs",

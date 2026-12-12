@@ -709,7 +709,6 @@
     "IGUI_MSH_Share_RowManager": "You can't change or remove others who have Manage.",
     "IGUI_MSH_Share_PickAll": "Select all",
     "IGUI_MSH_Share_PickClear": "Clear selection",
-    "IGUI_MSH_Share_Picked": "Selected: %1",
     "IGUI_MSH_Share_PickHint": "Click a row to edit one player. Tick the boxes or Ctrl+click to add more, Shift+click to pick a range, Ctrl+A to select all.",
     "IGUI_MSH_Share_EditOne": "Permissions for %1",
     "IGUI_MSH_Share_EditMany": "Permissions for %1 players",

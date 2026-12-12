@@ -709,7 +709,6 @@
     "IGUI_MSH_Share_RowManager": "Нельзя изменить или удалить других игроков с правом «Управление».",
     "IGUI_MSH_Share_PickAll": "Выбрать всех",
     "IGUI_MSH_Share_PickClear": "Снять выбор",
-    "IGUI_MSH_Share_Picked": "Выбрано: %1",
     "IGUI_MSH_Share_PickHint": "Нажмите на строку, чтобы изменить одного игрока. Отметьте флажки или используйте Ctrl+щелчок, чтобы добавить ещё, Shift+щелчок для диапазона, Ctrl+A, чтобы выбрать всех.",
     "IGUI_MSH_Share_EditOne": "Права: %1",
     "IGUI_MSH_Share_EditMany": "Права игроков (выбрано: %1)",

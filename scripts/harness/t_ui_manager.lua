@@ -492,6 +492,11 @@ return function(T)
         page.modes = { INVITE = "remove" }
         host:layout()
         check(line("IGUI_MSH_Share_EditMany|3") ~= nil, "卡標題寫選了幾位")
+        local all, clr = page.btnPickAll, page.btnPickClear
+        local found = false
+        for _, r in ipairs(page.lines.rows) do if r.text:find("Share_Picked", 1, true) then found = true end end
+        check(not found and all.visible and all.y == 0 and clr.y == 0 and clr.x + clr.width == 400
+            and all.x + all.width < clr.x, "〔全選〕〔清除選取〕在「目前分享給」那一列靠右；不另寫「已選 N 位」（卡標題已寫）")
         local stubbed = getText
         getText = function(k) return (k:match("[^_]+$")) end   -- 短字：標題與摘要排得進同一列
         host:layout()
@@ -508,6 +513,11 @@ return function(T)
         head, rem = line("EditMany"), line("Removing")
         check(rem and rem.y > head.y and save.x == 12 and stop.y > save.y and stop.x + stop.width == 108,
             "窄（卡內 96）：摘要換到 chip 下面；兩顆按鈕放不下時〔停止分享〕換行、照樣靠右")
+        local cur = line("Current")
+        check(cur and all.y > cur.y and all.y == clr.y and clr.x + clr.width == 120,
+            "窄：「目前分享給」和〔全選〕〔清除選取〕排不進同一列時，按鈕換到下一行、照樣靠右")
+        page:layout(host.detail, 0, 0, 60)
+        check(all.x == 0 and clr.y > all.y and clr.x == 0, "更窄：兩顆按鈕一行也放不下時從左邊換行")
         stop.width = 40
         getText = stubbed
         page.modes = {}

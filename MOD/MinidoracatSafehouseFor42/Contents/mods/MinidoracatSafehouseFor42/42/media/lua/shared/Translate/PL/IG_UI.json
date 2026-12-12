@@ -709,7 +709,6 @@
     "IGUI_MSH_Share_RowManager": "Nie możesz zmieniać ani usuwać innych graczy z uprawnieniem „Zarządzanie”.",
     "IGUI_MSH_Share_PickAll": "Zaznacz wszystkich",
     "IGUI_MSH_Share_PickClear": "Wyczyść zaznaczenie",
-    "IGUI_MSH_Share_Picked": "Zaznaczono: %1",
     "IGUI_MSH_Share_PickHint": "Kliknij wiersz, aby edytować jednego gracza. Zaznacz pola lub użyj Ctrl+klik, aby dodać kolejnych, Shift+klik, aby wybrać zakres, Ctrl+A, aby zaznaczyć wszystkich.",
     "IGUI_MSH_Share_EditOne": "Uprawnienia: %1",
     "IGUI_MSH_Share_EditMany": "Uprawnienia zaznaczonych graczy (%1)",
