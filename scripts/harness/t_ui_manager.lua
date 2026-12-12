@@ -1462,10 +1462,16 @@ return function(T)
     showIdle(insured(), "member")
     rw:onLeave()
     check(dialogs[#dialogs].text == "IGUI_MSH_Manager_LeaveText|house 1", "離開、這間沒有陣營分享：不附註")
-    rw.detail.factionShare = { name = "Wolves" }
+    rw.detail.factionShare = { name = "Wolves", projected = true }
     rw:onLeave()
     check(dialogs[#dialogs].text == "IGUI_MSH_Manager_LeaveText|house 1\nIGUI_MSH_Share_FactionKeeps|Wolves",
         "離開、這間也分享給陣營：附註還在陣營裡就照樣有陣營的權限（leave 只刪自己的分享）")
+    rw.detail.factionShare = { name = "Wolves", projected = false }
+    rw:onLeave()
+    rw.detail.factionShare.projected, rw.detail.factionShare.state = true, "SUSPENDED"
+    rw:onLeave()
+    check(dialogs[#dialogs - 1].text == "IGUI_MSH_Manager_LeaveText|house 1" and dialogs[#dialogs].text == "IGUI_MSH_Manager_LeaveText|house 1",
+        "陣營分享沒在給權限（超過上限或全服關閉沒投影、暫停）：不附註（2026-12-12 評審）")
 
     T.section("ManagerWindow：底列是上一個動作的結果，重新開窗或在清單換選別間就清掉（2026-10-14 玩家回報）")
     -- 玩家放棄原版接管的那間、在原地用地契建新屋後，新屋底下還寫著「已放棄這間安全屋。」

@@ -249,7 +249,12 @@ return function(T)
     check(not SW.termsMatch(rq, { days = 30 }, { rentalDays = 7, revision = 6 })
         and not SW.termsMatch(rq, { days = 30 }, { rentalDays = 30, revision = 5 })
         and not SW.termsMatch(rq, { days = 1, periods = 3 }, { rentalDays = 1, revision = 6 })
-        and not SW.termsMatch(rq, { days = 30 }, nil), "同價但天數改了、方案不是報價那一版、期數不同、讀不到方案：都不付款")
+        and not SW.termsMatch(rq, { days = 30 }, nil)
+        and not SW.termsMatch({}, { days = 30 }, { rentalDays = 30 }),
+        "同價但天數改了、方案不是報價那一版、期數不同、讀不到方案、報價與方案都沒帶版本：都不付款")
+    check(SW.readsLeases({ rent = { have = 0 }, rentPrice = { amount = 1 } }) and SW.readsLeases({ rent = { have = 1 } })
+        and not SW.readsLeases({ rent = { have = 0 } }),
+        "摘要說 0 張租約但這一級有在租：照樣讀租約（摘要讀不到權益、過了寬限的租約都算 0，2026-12-12 評審）")
     check(SW.purchaseKey({ ok = false, unknown = true, error = "timeout" }) == "IGUI_MSH_Slots_NoAnswer"
         and SW.purchaseKey({ ok = false, error = "insufficient_funds" }) == nil
         and SW.purchaseKey({ ok = true }) == "IGUI_MSH_Slots_PaidDone", "付款逾時＝結果未知（保留付款鎖）；拒絕＝顯示原因")
@@ -676,7 +681,8 @@ return function(T)
         paidUntil = T.now + 86400000, autoRenew = false } } } }
     local function rec(name) return function(...) calls[#calls + 1] = { name = name, args = { ... } } return "rid" end end
     local E = { requestState = rec("requestState"), quote = rec("quote"), purchase = rec("purchase"), getOrder = rec("getOrder"),
-        setAutoRenew = rec("setAutoRenew"), onChanged = function() end, getState = function() return env end,
+        setAutoRenew = rec("setAutoRenew"), onChanged = function() end,
+        getState = function(_, product) return (product == "tier2" or product == "tier4") and env or nil end,
         errorText = function(c) return c end, currencyName = function(c) return c end, remainingText = function() return "1d" end,
         stateText = function(s) return s end, orderOutcome = function(r) return r.order and r.order.status end }
     MinidoracatEconomy = { v1 = { Client = { API_MAJOR = 1, API_REVISION = 4, CAPABILITIES = { entitlements = true, rentals = true },
@@ -712,9 +718,9 @@ return function(T)
     check(sp["t3#1"] == nil and sp["t2#1"] ~= nil, "三個數都是 0、也沒有房子的等級不列")
     check(sp["off4#1"] ~= nil and sp["off4#1"]:isVisible() and sp.rent4 == nil and sp["l4:1#1"] ~= nil and sp["l4:1#1"]:isVisible(),
         "關閉但還有付費屋的等級：寫明只能續租、沒有租用新名額的鈕、租約直接列在卡裡")
-    check(sp.buy2.title == "IGUI_MSH_Slots_BuyBtn" and sp.rent2.title == "IGUI_MSH_Slots_RentBtn" and sp.bl2:isVisible()
-        and sp.rl2:isVisible() and sp.a2:isVisible(), "按鈕只寫動詞、價格寫在左邊的標籤；標題列右邊寫最大面積")
-    check(w.body.scrolledTo == sp["t2#1"] and w.focusTier == nil, "從建立面板帶等級開：捲到那一級的卡")
+    check(sp.buy2.title == "IGUI_MSH_Slots_BuyBtn" and sp.rent2.title == "IGUI_MSH_Slots_RentBtn" and sp["bl2#1"]:isVisible()
+        and sp["rl2#1"]:isVisible() and sp.a2:isVisible(), "按鈕只寫動詞、價格寫在左邊的標籤；標題列右邊寫最大面積")
+    check(w.body.scrolledTo == sp["t2#1"] and w.focusTier == 2, "從建立面板帶等級開：捲到那一級的卡；租約還在讀，先不放掉")
     check(w.win.height <= 720 and w.body.height == w.win.height - 24 and w.win.height < 540,
         "視窗高跟著內容（內容少就比預設矮），上限是螢幕高（實際 " .. w.win.height .. "）")
     -- 有租約的級不用按鈕就讀 Economy 狀態，一次一級（2026-12-12 設計稿 slots-v1 拿掉〔租約〕展開）
@@ -730,8 +736,11 @@ return function(T)
     lastCall("requestState")[3]({ ok = false, error = "timeout" })
     check(sp["le4#1"]:isVisible() and sp.retry4:isVisible() and not sp["l4:1#1"]:isVisible() and sp["l2:1#1"]:isVisible()
         and not (sp["le2#1"] and sp["le2#1"]:isVisible()), "4 級讀不到：只有 4 級寫原因與〔重試〕，2 級的租約照列")
+    check(w.focusTier == nil, "全部讀完才放掉帶入的等級")
     fw.click(sp.retry4)
-    check(stateCalls() == "tier2,tier4,tier4", "〔重試〕只重讀那一級")
+    fw.click(sp.retry4)
+    check(stateCalls() == "tier2,tier4,tier4" and #w.stateQueue == 0 and w.stateError[4] == nil,
+        "〔重試〕只重讀那一級、按下就拿掉原因；連按不重複排")
     lastCall("requestState")[3]({ ok = true })
     check(not sp["le4#1"]:isVisible() and not sp.retry4:isVisible() and sp["l4:1#1"]:isVisible(), "重讀成功：列出租約")
     end
@@ -1394,6 +1403,15 @@ return function(T)
         AP.onTick()
         check(PD.pages.rules.pending == 0 and tabOf(PD, "rules") == "IGUI_MSH_Admin_Tab_rules" and not bar.pending:isVisible(),
             "套用成功：記號與未套用計數都清掉")
+        AP.select(PD, "deeds")
+        AP.onTick()
+        for _, el in pairs(PD.pages.deeds.flow.pool) do
+            if s.craft == nil and el.field ~= nil and el.onClick == AP.onCraft then s.craft = el end
+        end
+        if s.craft then fw.click(s.craft) end
+        AP.onTick()
+        check(s.craft ~= nil and PD.pages.deeds.pending == 1 and tabOf(PD, "deeds") == "IGUI_MSH_Admin_TabDirty",
+            "地契頁只切製作難度：下一個 tick 地契頁籤也加記號、寫未套用 1 項（2026-12-12 評審）")
         AP.instance = nil
     end
 

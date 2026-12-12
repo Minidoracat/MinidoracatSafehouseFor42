@@ -173,6 +173,21 @@ function Flow:text(key, text, token, font)
     self.y = self.y + K.GAP - 2
 end
 
+-- 一段文字＋右側元件（圖示鈕、價格旁的按鈕、次要標籤）：放得下排成一列、元件靠右；放不下文字自己換行、元件另起一列靠右。
+-- Flow:row 只在元件之間換列，一個比內容區寬的標籤會超出右緣（DE／RU 的說明句、長幣名的價格，2026-12-12 評審）
+function Flow:side(key, text, token, font, ctrls)
+    font = font or UIFont.Small
+    local room = self.width - self.r - 2 * K.PAD - self.x
+    for _, c in ipairs(ctrls) do room = room - c.width - K.GAP end
+    if K.textW(font, text) <= room then
+        local line = { self:label(key .. "#1", text, token, font) }
+        for i, c in ipairs(ctrls) do line[i + 1] = c end
+        return self:row(line, nil, #ctrls > 0 and #ctrls or nil)
+    end
+    self:text(key, text, token, font)
+    if #ctrls > 0 then self:row(ctrls, nil, #ctrls) end
+end
+
 -- 一列元件由左至右，放不下換行；列內垂直置中。trail＝最後幾個元件靠右（和前面的排在同一行時才搬）
 -- x0、trail 都選填，用 ... 接（Kahlua 不補 nil，家族 pitfalls.md「選用參數用 ... 接」）
 function Flow:row(ctrls, ...)
@@ -287,7 +302,7 @@ end
 -- （報價回覆的 snapshot.plan，revision 要等於 quote.termsRevision）；讀不到就不付。期數沒帶＝1（Economy 報價規則）
 function SW.termsMatch(q, expect, plan)
     if expect.days == nil then return true end
-    return type(plan) == "table" and plan.revision == q.termsRevision and plan.rentalDays == expect.days
+    return type(plan) == "table" and plan.revision ~= nil and plan.revision == q.termsRevision and plan.rentalDays == expect.days
         and (q.periods or 1) == (expect.periods or 1)
 end
 
@@ -621,12 +636,12 @@ function SW.product(tier) return "tier" .. tostring(tier) end
 
 function SW.ready(w) return SW.blocker(w.slots, SW.api() ~= nil) == nil end
 
--- 有租約的級（列出來而且 rent.have > 0）自動讀 Economy 狀態，照等級順序一次一級（Economy 每條指令一次一筆、
--- 間隔 650 ms，§10.7）。摘要每到一次重排一輪；讀到的快照由 Economy 先採用再回呼，onChanged 只重排、不重抓摘要
+-- 列出來的級裡有租約或有在租的（SW.readsLeases）自動讀 Economy 狀態，照等級順序一次一級（Economy 每條指令一次一筆、
+-- 間隔 650 ms，§10.7）；正在讀的那級不重排。摘要每到一次重排一輪；讀到的快照由 Economy 先採用再回呼，onChanged 只重排、不重抓摘要
 function SW.requestState(w)
     local q = {}
     for _, t in ipairs(w.slots and w.slots.tiers or {}) do
-        if SW.tierShown(t) and SW.hasLeases(t) then q[#q + 1] = t.tier end
+        if SW.tierShown(t) and SW.readsLeases(t) and t.tier ~= w.stateBusy then q[#q + 1] = t.tier end
     end
     w.stateQueue = q
     SW.pumpState(w)
@@ -634,16 +649,35 @@ end
 
 function SW.hasLeases(t) return (t.rent and t.rent.have or 0) > 0 end
 
+-- 摘要的 rent.have 只算還有效的租約：伺服器讀不到權益時是 0，過了寬限、還留在 rentals 裡的也不算（2026-12-12 評審）。
+-- 所以有在租的級也讀，讀到租約或讀不到才列（SW.showLeases）
+function SW.readsLeases(t) return SW.hasLeases(t) or t.rentPrice ~= nil end
+
+function SW.showLeases(w, t, E)
+    if SW.hasLeases(t) or w.stateError[t.tier] ~= nil then return true end
+    local env = E and E.getState(SW.SRC, SW.product(t.tier))
+    local ent = type(env) == "table" and env.entitlement
+    return type(ent) == "table" and type(ent.rentals) == "table" and #ent.rentals > 0
+end
+
 -- 送佇列的下一級；一級讀不到只記在那一級（卡內寫原因與〔重試〕），接著讀下一級
 function SW.pumpState(w)
     local E = SW.api()
     if w.stateBusy ~= nil or E == nil or not SW.ready(w) then return end
+    if not SW.visible(w) then
+        w.stateQueue = {}   -- 關窗就不再讀；重開時摘要回來（SW.onSlots）重排
+        return
+    end
     local n = table.remove(w.stateQueue, 1)
     if n == nil then return end
     w.stateBusy, w.stateError[n] = n, nil
     local rid, why = E.requestState(SW.SRC, SW.product(n), function(res)
         w.stateBusy = nil
         w.stateError[n] = (res.unknown or not res.ok) and SW.reasonText(res.error or "timeout", E) or nil
+        if not SW.visible(w) then
+            w.stateQueue = {}
+            return
+        end
         SW.pumpState(w)
         SW.layout(w)
     end)
@@ -653,8 +687,13 @@ function SW.pumpState(w)
     end
 end
 
+-- 〔重試〕：馬上拿掉那級的原因（按了有反應）；正在讀或已在排的級不重複排
 function SW.onRetryState(w, b)
-    w.stateQueue[#w.stateQueue + 1] = b.internal
+    local n, q = b.internal, w.stateQueue
+    w.stateError[n] = nil
+    local queued = n == w.stateBusy
+    for _, x in ipairs(q) do queued = queued or x == n end
+    if not queued then q[#q + 1] = n end
     SW.pumpState(w)
     SW.layout(w)
 end
@@ -698,7 +737,7 @@ function SW.layout(w)
     -- 頂列：付費名額由誰處理＋〔重新整理〕（只放圖示，字放提示）
     local reload = F:button("reload", "", w, SW.onRefresh, nil, "reload")
     reload:setTooltip(getText("IGUI_MSH_Slots_Refresh"))
-    F:row({ F:label("note", getText("IGUI_MSH_Slots_Note"), "textMuted", nil), reload }, nil, 1)
+    F:side("note", getText("IGUI_MSH_Slots_Note"), "textMuted", nil, { reload })
     F:rule()
     local blocker = SW.blocker(s, E ~= nil)
     if blocker then F:text("blocker", getText(blocker), "warning") end
@@ -723,7 +762,8 @@ function SW.layout(w)
     if c and c:isVisible() then
         w.body:setScrollHeight(F.y)
         w.body:scrollTo(c)
-        w.focusTier = nil
+        -- 前面的級租約還在讀：讀到後卡片長高會把這一級推出畫面，全部讀完才放掉（2026-12-12 評審）
+        if w.stateBusy == nil and #w.stateQueue == 0 then w.focusTier = nil end
     end
 end
 
@@ -773,10 +813,9 @@ end
 function SW.layoutTier(w, F, t, E, blocker)
     local n = t.tier
     F:card()
-    local head = { F:label("t" .. n .. "#1", getText("IGUI_MSH_Slots_Tier", n, t.owned or 0, t.max or 0), "text", UIFont.Medium) }
-    local area = SW.areaText(n)
-    if area then head[2] = F:label("a" .. n, area, "textMuted", nil) end
-    F:row(head, nil, 1)
+    local area, side = SW.areaText(n), {}
+    if area then side[1] = F:label("a" .. n, area, "textMuted", nil) end
+    F:side("t" .. n, getText("IGUI_MSH_Slots_Tier", n, t.owned or 0, t.max or 0), "text", UIFont.Medium, side)
     local parts = SW.parts(t)
     if parts ~= "" then F:text("p" .. n, parts, "textMuted") end
     if t.enabled == false then F:text("off" .. n, getText("IGUI_MSH_Slots_Reason_TIER_DISABLED"), "warning") end
@@ -789,14 +828,13 @@ function SW.layoutTier(w, F, t, E, blocker)
             local b = F:button("buy" .. n, getText("IGUI_MSH_Slots_BuyBtn"), w, SW.onBuy, "primary")
             b.internal = n
             b:setEnabled(can and t.buy ~= nil and t.buy.open == true)
-            F:row({ F:label("bl" .. n, getText("IGUI_MSH_Slots_Buy", SW.money(E, t.buyPrice)), "text", nil), b }, nil, 1)
+            F:side("bl" .. n, getText("IGUI_MSH_Slots_Buy", SW.money(E, t.buyPrice)), "text", nil, { b })
         end
         if t.rentPrice then
             local b = F:button("rent" .. n, getText("IGUI_MSH_Slots_RentBtn"), w, SW.onRent, "primary")
             b.internal = n
             b:setEnabled(can and t.rent ~= nil and t.rent.open == true)
-            F:row({ F:label("rl" .. n, getText("IGUI_MSH_Slots_Rent", SW.money(E, t.rentPrice), t.rentPrice.days or 0), "text",
-                nil), b }, nil, 1)
+            F:side("rl" .. n, getText("IGUI_MSH_Slots_Rent", SW.money(E, t.rentPrice), t.rentPrice.days or 0), "text", nil, { b })
         end
         -- 有在賣、但可買可租都到上限才寫原因（這一級根本不賣時 full 也是 true，數字列已經說了）
         if t.full and (t.buyPrice or t.rentPrice) then F:text("cap" .. n, getText("IGUI_MSH_Slots_Reason_TIER_FULL"), "textMuted") end
@@ -805,18 +843,20 @@ function SW.layoutTier(w, F, t, E, blocker)
         SW.layoutStatus(w, F, "status" .. n)
         if w.order ~= nil then F:row({ F:button("check" .. n, getText("IGUI_MSH_Slots_CheckOrder"), w, SW.onCheckOrder, "primary") }) end
     end
-    if not blocker and SW.hasLeases(t) then
+    if not blocker and SW.showLeases(w, t, E) then
         F:rule()
         SW.layoutLeases(w, F, n, E)
     end
     F:cardEnd()
 end
 
--- 「最大 576 格（24 × 24）」：照這台伺服器的地契等級設定（Settings.sizeLimit 含硬上限，同地契物品說明 Entry.deedLines）
+-- 「最大 576 格（24 × 24）」：照這台伺服器的地契等級設定（Settings.sizeLimit 含硬上限，同地契物品說明 Entry.deedLines）；
+-- 免費建立模式的 1 級名額用免費上限建（伺服器 Claims 的 source＝free）
 function SW.areaText(n)
     local cfg = MSH.Settings.get()
     if cfg.tiers[n] == nil then return nil end
-    local _, area = MSH.Settings.sizeLimit(cfg, MSH.SOURCE.DEED, n)
+    local src = cfg.createMode == MSH.Settings.CREATE.FREE and MSH.SOURCE.FREE or MSH.SOURCE.DEED
+    local _, area = MSH.Settings.sizeLimit(cfg, src, n)
     area = math.floor(area)
     return getText("IGUI_MSH_Slots_MaxArea", tostring(area), MSH.Client.areaSquare(area))
 end

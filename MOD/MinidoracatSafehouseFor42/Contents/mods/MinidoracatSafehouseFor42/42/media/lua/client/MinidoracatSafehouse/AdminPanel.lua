@@ -1,5 +1,5 @@
--- MinidoracatSafehouse/AdminPanel.lua：管理員面板（計畫 §10.6）。UI.Tabs 六頁：規則（含伺服器狀態、遷移狀態與
---   targeted recovery）、地契、排除（含禁建區個數與〔管理禁建區〕→ ZoneList.lua）、玩家、原版安全屋（Foreign.lua）、付費。設定頁〔套用變更〕只送有改動的鍵（adminSetOptions），伺服器整批驗證、
+-- MinidoracatSafehouse/AdminPanel.lua：管理員面板（計畫 §10.6）。UI.Tabs 七頁：狀態（伺服器狀態、遷移狀態與
+--   targeted recovery）、規則、地契、排除（含禁建區個數與〔管理禁建區〕→ ZoneList.lua）、玩家、原版安全屋（Foreign.lua）、付費。設定頁〔套用變更〕只送有改動的鍵（adminSetOptions），伺服器整批驗證、
 --   存檔後回快照；本機先逐欄檢查（Settings.validateChanges 同一套規則）並把錯誤標在欄位上，伺服器回的 BAD_OPTION
 --   { key, reason } 也標回該欄。付費頁照等級各送一次 adminSetPlan（帶該級 expectedRevision），逐級回錯、不互相連帶。
 -- 玩家頁照 Economy 身分清單（ECAdminIdentity.lua:71 QUERY_DEBOUNCE_MS、:205 loginsKey、:230 pump、:243-247 debounce）：
@@ -605,10 +605,15 @@ function AP.pendingPlans(P, pg)
     if P.plans == nil or P.plans.economy ~= "READY" or pg.plan == nil then return 0 end
     local shared, prices, _, n = AP.gatherPlans(P, pg)
     for _ in pairs(shared) do n = n + 1 end
+    local currency = shared.permanentCurrency ~= nil or shared.rentalCurrency ~= nil
     if shared.permanentCurrency ~= nil and shared.rentalCurrency ~= nil then n = n - 1 end
     for _, t in ipairs(P.plans.tiers or {}) do
         local plan = type(t.plan) == "table" and t.plan or {}
         local insure = type(t.insure) == "table" and type(t.insure.plan) == "table" and t.insure.plan or {}
+        -- 〔套用變更〕也把各級保險的幣別對齊付費頁的幣別（AP.insureChanges）：上次只改成一部分時，那幾級也算這一項
+        if not currency and type(t.insure) == "table" and pg.plan.currency ~= nil and insure.rentalCurrency ~= pg.plan.currency then
+            currency, n = true, n + 1
+        end
         for f, v in pairs(prices[t.tier] or {}) do
             if v ~= (f == "insurePrice" and insure.rentalPrice or plan[f]) then n = n + 1 end
         end
@@ -1031,7 +1036,7 @@ function AP.settingTable(P, F, key, rows, cols, header, apply)
     F.y = F.y + K.GAP - 2
 end
 
--- 〔修正伺服器設定〕：帳號能改伺服器設定才有按鈕，否則只寫請伺服器主改。一般樣式：這頁的主要動作是底列〔套用變更〕
+-- 〔修正伺服器設定〕：帳號能改伺服器設定才有按鈕，否則只寫請伺服器主改。一般樣式：狀態頁的修正逐項確認，不搶主按鈕
 function AP.layoutFix(P, F, h)
     if #AP.fixCommands(h) == 0 then return end
     if not AP.canChangeOptions() then return F:text("hn", getText("IGUI_MSH_Admin_FixNoPerm"), "textMuted") end
@@ -1536,7 +1541,7 @@ end
 
 function AP.onCraft(P, b)
     local f = b.field
-    f.value = f.value % 4 + 1
+    f.value, P.dirty = f.value % 4 + 1, true
     b:setTitle(getText("Sandbox_MinidoracatSafehouse_CraftLevel_option" .. tostring(f.value)))
     AP.showTip(P, b)
 end

@@ -587,7 +587,7 @@ return function(T)
     ZL.load(m)
     answer("adminZones", { zones = { MALL }, max = 100, unreadable = true })
     check(not pool.zadd.enabled and not pool.zd1.enabled and not shown(pool, "block#1")
-        and pool["unreadable#1"].text == tr("IGUI_MSH_Admin_ZonesUnreadable", tr("IGUI_MSH_Admin_Tab_rules"))
+        and pool["unreadable#1"].text == tr("IGUI_MSH_Admin_ZonesUnreadable", tr("IGUI_MSH_Admin_Tab_status"))
         and pool["unreadable#1"].color == colors.warning,
         "資料檔讀不到：新增、刪除都停用，寫一次原因（指向規則頁的伺服器狀態）")
     ZL.load(m)

@@ -1125,7 +1125,15 @@ function W:layoutOverview(d, cw)
     if created then item("Created", created) end
     local releaseAt = eco and self:dateText(eco.releaseAt)
     if releaseAt then item("ReleaseAt", releaseAt, "warning") end
-    if type(d.grants) == "table" then item("Shares", getText("IGUI_MSH_Manager_SharesValue", #d.grants)) end
+    if type(d.grants) == "table" then
+        -- 個人分享幾人；陣營分享有效時另寫陣營與人數（兩份名單可能重疊，不相加）
+        local shares = getText("IGUI_MSH_Manager_SharesValue", #d.grants)
+        if MSH.SharingPage.factionLive(d) then
+            shares = shares .. getText("IGUI_MSH_Slots_PartSep") .. getText("IGUI_MSH_Share_FactionRow", d.factionShare.name or "",
+                getText("IGUI_MSH_Manager_SharesValue", d.factionShare.members or 0))
+        end
+        item("Shares", shares)
+    end
     local half = math.floor((cw - GAP * 3) / 2)
     local hvx = math.min(self.labelW + GAP * 2, math.floor(half / 3))
     local cols = half - hvx >= fh * 8 and 2 or 1
@@ -1450,7 +1458,7 @@ function W.onLeave(self)
     if d == nil or self.busy ~= nil then return end
     local text = getText("IGUI_MSH_Manager_LeaveText", d.title or "")
     -- leave 只刪自己的 grant（Sharing.lua Sh.leave）：還在分享陣營裡就照樣靠陣營進得來
-    if type(d.factionShare) == "table" then
+    if MSH.SharingPage.factionLive(d) then
         text = text .. "\n" .. getText("IGUI_MSH_Share_FactionKeeps", d.factionShare.name or "")
     end
     self.UI.Dialog.show(MSH.Client.windowOpts(self.UI, { title = getText("IGUI_MSH_Manager_LeaveTitle"),

@@ -198,7 +198,7 @@ end
 
 local function clearPreview(m)
     m.checks, m.pass, m.failCode, m.failDetail, m.previewWant, m.previewRid = nil, nil, nil, nil, false, nil
-    m.marks, m.rangeBad = nil, false
+    m.marks, m.rangeBad, m.titleBad = nil, false, false
 end
 
 -- 沒過的項目帶的座標（伺服器 detail 併進預檢項目或失敗結果）：道路 { areas }（Exclusions.roads，全部違規格合併成的
@@ -979,12 +979,16 @@ local function layoutCheck(v, y, list, right, busy)
         v.padR = 0
         y = math.max(y, ey + e.height + 2)
         if v.expanded then
+            local names = {}
             for _, c in ipairs(checks) do
                 if c.ok then
-                    y = para(v, c.name == "roads" and cover == "all" and getText("IGUI_MSH_Create_RoadsExempt", zoneName)
-                        or getText("IGUI_MSH_Create_Check_" .. tostring(c.name)), "text", "check", y)
+                    local name = c.name == "roads" and cover == "all" and getText("IGUI_MSH_Create_RoadsExempt", zoneName)
+                        or getText("IGUI_MSH_Create_Check_" .. tostring(c.name))
+                    if v.compact then names[#names + 1] = name else y = para(v, name, "text", "check", y) end
                 end
             end
+            -- 一項一行會超出螢幕（720p、大字）：併成一段（V.layout 量過才設 v.compact）
+            if v.compact then y = para(v, table.concat(names, getText("IGUI_MSH_Slots_PartSep")), "text", "check", y) end
         end
         y = cardClose(v, c0, y, "card", nil)
     end
@@ -1046,11 +1050,15 @@ function V.layout(v)
     elseif m.phase == P.SUBMITTING then y = layoutCheck(v, y, list, right, true)
     elseif m.phase == P.PENDING then y = layoutPending(v, y, list, right) end
     y = row(v, list, y + 4, right) + PAD - GAP
-    v.body:setHeight(y)
     local h = v.top + y
+    local sh = getCore():getScreenHeight()
+    if h > sh and v.expanded and not v.compact then
+        v.compact = true
+        return V.layout(v)
+    end
+    v.body:setHeight(y)
     v.win:setHeight(h)
     -- 長高（預檢通過多了名稱欄與地契卡、展開通過項）時不超出螢幕底
-    local sh = getCore():getScreenHeight()
     if v.win:getY() + h > sh then v.win:setY(math.max(0, sh - h)) end
     local Focus = v.UI.Focus
     if Focus ~= nil and Focus.invalidate ~= nil then Focus.invalidate(v.win) end
@@ -1121,15 +1129,20 @@ function V.frame(v)
 end
 V.clearTint = clearTint
 
-function V.draw(el, v)
+-- 卡片底與框：Body:prerender 畫（引擎先跑 prerender、再畫子元件、最後才 render，UIElement.render），墊在卡內按鈕底下
+function V.drawBoxes(el, v)
     local colors = v.colors
-    local Icons = v.UI.Icons
     for i = 1, #v.boxes do
         local b = v.boxes[i]
         -- card 是框架 rev 22 的色票，舊框架退回 well
         v.theme:fill(el, b.x, b.y, b.w, b.h, colors[b.fill] or colors.well, b.shape)
         if b.border ~= nil then v.theme:border(el, b.x, b.y, b.w, b.h, b.border) end
     end
+end
+
+function V.draw(el, v)
+    local colors = v.colors
+    local Icons = v.UI.Icons
     for i = 1, #v.lines do
         local l = v.lines[i]
         local c = colors[l.token] or colors.text
@@ -1146,7 +1159,10 @@ local Body = nil   -- 第一次開窗才 derive（harness 載入時沒有 ISPane
 local function bodyClass()
     if Body == nil then
         Body = ISPanel:derive("MinidoracatSafehouseCreateBody")
-        function Body:prerender() V.frame(self.view) end
+        function Body:prerender()
+            V.frame(self.view)
+            V.drawBoxes(self, self.view)
+        end
         function Body:render() V.draw(self, self.view) end
     end
     return Body
@@ -1213,7 +1229,7 @@ local function buildButtons(v, m, UI, theme)
         clear = button("IGUI_MSH_Select_Clear", function() P.clear(m) end),
         cancel = button("UI_Cancel", function() cancel(m) end),
         expand = button("IGUI_MSH_Create_Expand", function()
-            v.expanded = not v.expanded
+            v.expanded, v.compact = not v.expanded, false
             V.layout(v)
         end, "ghost"),
         recheck = button("IGUI_MSH_Create_Recheck", function() P.recheck(m, now()) end),
@@ -1221,10 +1237,11 @@ local function buildButtons(v, m, UI, theme)
             local ok, err = pcall(MSH.SlotsWindow.open, { tier = m.tier })
             if not ok then MSH.log("SlotsWindow.open failed: " .. tostring(err)) end
         end),
-        -- 預檢通過那頁就是確認頁：一鍵 toConfirm＋submit（名稱不合規則時停在 confirm、同一頁標出來）
+        -- 預檢通過那頁就是確認頁：一鍵 toConfirm＋submit。沒送出（名稱不合規則、離線）就退回 preview、同一頁標出來，
+        -- 區域清單換版照樣重檢（P.onZones 只看 preview）
         confirm = button(confirmKey(m), function()
             if m.phase == P.PREVIEW then P.toConfirm(m) end
-            P.submit(m, v.field:getText())
+            if not P.submit(m, v.field:getText()) and m.phase == P.CONFIRM then P.back(m) end
         end, "primary"),
         query = button("IGUI_MSH_Create_Query", function() P.queryResult(m) end, "primary"),
         close = button("IGUI_MSH_Create_Close", function() P.close(m) end),

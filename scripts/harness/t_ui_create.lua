@@ -637,6 +637,19 @@ return function(T)
     local c7 = frame()
     check(vm.phase == P.CONFIRM and count(c7) == 64, "confirm 照樣畫範圍")
     P.back(vm)
+    do
+        v.field.getText = function() return "bad[title]" end
+        local n0 = #sentOf("create")
+        v.btn.confirm.onClick()
+        local bad = vm.phase == P.PREVIEW and vm.titleBad and #sentOf("create") == n0
+        MSH.Client.emit("zones", { list = {}, rev = 8 })   -- 這輪預檢送出時清單還沒到（rev -1）：8 記成基準，9 才算換版
+        MSH.Client.emit("zones", { list = {}, rev = 9 })
+        check(bad and vm.previewWant and not vm.titleBad,
+            "一鍵送出遇到不合法名稱：不送、退回 preview 標紅；區域清單換版照樣重檢，重檢清掉紅框（2026-12-12 評審）")
+        v.field.getText = nil
+        T.tick(7)
+        reply(lastSent(), { pass = true, checks = { { name = "roads", ok = true } } })
+    end
     local nCreate = #sentOf("create")
     v.btn.confirm.onClick()
     local c8 = frame()

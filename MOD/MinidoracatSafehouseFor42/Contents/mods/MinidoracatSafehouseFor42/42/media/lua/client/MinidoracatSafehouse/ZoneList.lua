@@ -168,7 +168,7 @@ end
 function ZL.addBlock(m)
     if m.zones == nil then return "" end
     if ZL.fileLocked(m) then return getText("IGUI_MSH_ZoneList_FileLock") end
-    if m.unreadable then return getText("IGUI_MSH_Admin_ZonesUnreadable", getText("IGUI_MSH_Admin_Tab_rules")) end
+    if m.unreadable then return getText("IGUI_MSH_Admin_ZonesUnreadable", getText("IGUI_MSH_Admin_Tab_status")) end
     if #m.zones >= (m.max or LIMIT.MAX_ZONES) then return getText("IGUI_MSH_Admin_ZonesFull", #m.zones) end
     if not MSH.ZonePanel.available() then return getText("IGUI_MSH_Create_NeedFramework") end
     return nil
@@ -550,7 +550,7 @@ function ZL.layout(m)
     end
     if m.loadErr ~= nil then F:text("err", MSH.AdminPanel.codeText(m.loadErr), "errorText") end
     if m.unreadable then
-        F:text("unreadable", getText("IGUI_MSH_Admin_ZonesUnreadable", getText("IGUI_MSH_Admin_Tab_rules")), "warning")
+        F:text("unreadable", getText("IGUI_MSH_Admin_ZonesUnreadable", getText("IGUI_MSH_Admin_Tab_status")), "warning")
     end
     local block = ZL.addBlock(m)
     local add = F:button("zadd", getText("IGUI_MSH_Admin_ZoneAdd"), m, ZL.onAdd)

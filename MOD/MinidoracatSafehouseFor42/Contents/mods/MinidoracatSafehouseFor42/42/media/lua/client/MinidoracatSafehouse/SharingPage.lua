@@ -90,6 +90,12 @@ function SP.rowBlock(d, grant, me)
     return nil
 end
 
+-- 陣營分享現在真的有給權限（伺服器 detail：暫停的照樣留紀錄、全服關閉或人數超過上限時 projected＝false）
+function SP.factionLive(d)
+    local fs = d.factionShare
+    return type(fs) == "table" and fs.state ~= "SUSPENDED" and fs.projected == true
+end
+
 -- 能不能停止陣營分享：屋主或 MANAGE 成員（陣營分享不帶 INVITE／MANAGE，所以不再看陣營分享的位元）
 function SP.canStopFaction(d)
     return SP.canEdit(d) and type(d.factionShare) == "table"
@@ -856,7 +862,7 @@ function Page.onStop(p)
     local one = #users == 1
     local text = getText("IGUI_MSH_Share_StopText", table.concat(users, getText("IGUI_MSH_Share_ListSep")))
     -- unshareMany 只刪個人 grant（Sharing.lua Sh.unshareMany）：還在分享陣營裡的人照樣靠陣營進得來
-    if type(d.factionShare) == "table" then
+    if SP.factionLive(d) then
         text = text .. "\n" .. getText("IGUI_MSH_Share_FactionKeeps", d.factionShare.name or "")
     end
     host.UI.Dialog.show(MSH.Client.windowOpts(host.UI, {
