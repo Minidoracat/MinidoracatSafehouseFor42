@@ -475,13 +475,21 @@ return function(T)
     SP.Page.onStop(page)
     dlg = dialogs[1]
     check(dlg and dlg.danger and dlg.title == "IGUI_MSH_Share_StopTitleMany|3" and sent == nil, "停止分享給三位：danger 確認框")
+    check(string.find(dlg.text, "\nIGUI_MSH_Share_FactionKeeps|Wolves", 1, true) ~= nil,
+        "這間也分享給陣營：附註陣營裡的人照樣有陣營的權限（unshareMany 只刪個人分享，Astra 01）")
     dlg.onResult(true)
     check(sent.command == "unshareMany" and table.concat(sent.args.users, ",") == "bob,cara,erin", "確認：一次送 unshareMany")
     page:clearPicks()
     click(1)
     sent, dialogs = nil, {}
-    SP.Page.onStop(page)
+    do
+        local fs = host.detail.factionShare
+        host.detail.factionShare = nil
+        SP.Page.onStop(page)
+        host.detail.factionShare = fs
+    end
     check(dialogs[1].danger and dialogs[1].title == "IGUI_MSH_Share_StopTitle|bob", "停止一位也先確認，標題寫名字")
+    check(not string.find(dialogs[1].text, "FactionKeeps", 1, true), "沒有陣營分享：不附註")
     dialogs[1].onResult(false)
     check(sent == nil, "取消：不送")
     sent, dialogs = nil, {}
@@ -1196,14 +1204,15 @@ return function(T)
     end
     check(lastCall("quote") == nil and #dialogs == 5 and rw.msgToken == "errorText"
         and has(rw.msg, "IGUI_MSH_Manager_InsureBadDays|365"), "天數不是 1..maxDays 的整數：本機擋下、不報價")
-    check(has(dialogs[1].text, "IGUI_MSH_Manager_InsureAsk|IGUI_MSH_Slots_Money|50|survivor|365") and dialogs[1].input ~= nil,
-        "第一步：每日價格與天數上限、輸入框")
+    check(has(dialogs[1].text, "IGUI_MSH_Manager_InsureAsk|IGUI_MSH_Slots_Money|50|survivor|365|2") and dialogs[1].input ~= nil,
+        "第一步：每日價格、天數上限、同級共用的等級（Astra 06）、輸入框")
     rw.btnInsure.onClick(rw)
     dialogs[#dialogs].onResult(true, " 3 ")
     local conf = dialogs[#dialogs]
     local est = T.now + MW.insureEstimate(10 * DAY, 2 * DAY, 14, 3)
     check(est == T.now + 19 * DAY and conf.text == "IGUI_MSH_Manager_InsureConfirm|3|IGUI_MSH_Slots_Money|50|survivor|"
-        .. "IGUI_MSH_Slots_Money|150|survivor|D" .. tostring(est), "第二步：天數、每日價格、合計＝價格 × 天數、預計保留到（保險剩餘＋天數＋門檻）")
+        .. "IGUI_MSH_Slots_Money|150|survivor|D" .. tostring(est) .. "|2",
+        "第二步：天數、每日價格、合計＝價格 × 天數、預計保留到（保險剩餘＋天數＋門檻）、同級共用的等級")
     check(MW.insureEstimate(40 * DAY, nil, 14, 1) == 40 * DAY, "預計剩餘不少於現在的剩餘")
     conf.onResult(true)
     local q = lastCall("quote")
@@ -1228,7 +1237,16 @@ return function(T)
     rw.btnInsure.onClick(rw)
     dialogs[#dialogs].onResult(true, "3")
     dialogs[#dialogs].onResult(true)
-    lastCall("quote")[5]({ ok = true, quote = { id = "Q2", orderId = "O2", amount = 150, currency = "survivor" } })
+    nDetail = details()
+    lastCall("quote")[5]({ ok = true, quote = { id = "Q1p", orderId = "O1p", amount = 150, currency = "survivor",
+        termsRevision = 4, periods = 1 }, snapshot = { plan = { rentalDays = 1, revision = 4 } } })
+    check(lastCall("purchase") == nil and has(rw.msg, "IGUI_MSH_Slots_TermsChanged") and details() == nDetail + 1,
+        "金額對但報價期數不是輸入的天數：不付款、說明、重抓詳情（Astra 02）")
+    rw.btnInsure.onClick(rw)
+    dialogs[#dialogs].onResult(true, "3")
+    dialogs[#dialogs].onResult(true)
+    lastCall("quote")[5]({ ok = true, quote = { id = "Q2", orderId = "O2", amount = 150, currency = "survivor",
+        termsRevision = 4, periods = 3 }, snapshot = { plan = { rentalDays = 1, revision = 4 } } })
     local pc = lastCall("purchase")
     check(pc ~= nil and pc[1] == MSH.MOD_ID and pc[2] == "Q2", "金額一致：用同一張報價付款")
     pc[3]({ ok = false, unknown = true, error = "timeout" })
@@ -1247,6 +1265,19 @@ return function(T)
     lastCall("getOrder")[4]({ ok = true, known = true, order = { orderId = "O2", status = "paid" } })
     check(rw.ins.order == nil and rw.msg == "IGUI_MSH_Manager_InsurePaid" and details() == nDetail + 1
         and not rw.btnInsureCheck.visible, "查回已付款：解除鎖、寫保險已生效、重抓詳情")
+
+    T.section("ManagerWindow：放棄與離開的確認內文（Astra 13、01）")
+    showIdle(insured())
+    rw:onRelease()
+    check(string.find(dialogs[#dialogs].text, "IGUI_MSH_Manager_ReleaseWhich|house 1|501|2|100|100\n"
+        .. "IGUI_MSH_Manager_ReleaseConfirm", 1, true) == 1, "放棄：第一列寫屋名、#編號、等級、左上角座標，再問要不要放棄")
+    showIdle(insured(), "member")
+    rw:onLeave()
+    check(dialogs[#dialogs].text == "IGUI_MSH_Manager_LeaveText|house 1", "離開、這間沒有陣營分享：不附註")
+    rw.detail.factionShare = { name = "Wolves" }
+    rw:onLeave()
+    check(dialogs[#dialogs].text == "IGUI_MSH_Manager_LeaveText|house 1\nIGUI_MSH_Share_FactionKeeps|Wolves",
+        "離開、這間也分享給陣營：附註還在陣營裡就照樣有陣營的權限（leave 只刪自己的分享）")
 
     T.section("ManagerWindow：底列是上一個動作的結果，重新開窗或在清單換選別間就清掉（2026-10-14 玩家回報）")
     -- 玩家放棄原版接管的那間、在原地用地契建新屋後，新屋底下還寫著「已放棄這間安全屋。」

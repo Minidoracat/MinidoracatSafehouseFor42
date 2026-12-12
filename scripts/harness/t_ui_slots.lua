@@ -73,7 +73,8 @@ return function(T)
         start()
         dialog.onResult(true)
         dialog = nil
-        quoteCb({ ok = true, quote = { id = "Q" .. orderId, orderId = orderId, amount = amount or 100, currency = "survivor" } })
+        quoteCb({ ok = true, quote = { id = "Q" .. orderId, orderId = orderId, amount = amount or 100, currency = "survivor",
+            termsRevision = 3 }, snapshot = { plan = plan() } })
         states.tier2 = snapshot or states.tier2
         buyCb(res or { ok = true })
     end

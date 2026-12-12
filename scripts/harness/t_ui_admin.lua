@@ -227,6 +227,14 @@ return function(T)
     check(not SW.quoteMatches({ amount = 800, currency = "survivor" }, { amount = 700, currency = "survivor" })
         and not SW.quoteMatches({ amount = 700, currency = "gold" }, { amount = 700, currency = "survivor" }),
         "金額或幣別不同：不付款")
+    -- Astra 02：確認頁到報價之間服主同價改天數，金額對得上也不能付
+    local rq, rplan = { amount = 300, currency = "survivor", termsRevision = 6, periods = 1 }, { rentalDays = 30, revision = 6 }
+    check(SW.termsMatch(rq, { days = 30 }, rplan) and SW.termsMatch({ termsRevision = 6 }, { days = 30 }, rplan)
+        and SW.termsMatch(rq, {}, nil), "租用天數、條款版本、期數都對上（沒帶期數＝1）：付款；買斷不看方案")
+    check(not SW.termsMatch(rq, { days = 30 }, { rentalDays = 7, revision = 6 })
+        and not SW.termsMatch(rq, { days = 30 }, { rentalDays = 30, revision = 5 })
+        and not SW.termsMatch(rq, { days = 1, periods = 3 }, { rentalDays = 1, revision = 6 })
+        and not SW.termsMatch(rq, { days = 30 }, nil), "同價但天數改了、方案不是報價那一版、期數不同、讀不到方案：都不付款")
     check(SW.purchaseKey({ ok = false, unknown = true, error = "timeout" }) == "IGUI_MSH_Slots_NoAnswer"
         and SW.purchaseKey({ ok = false, error = "insufficient_funds" }) == nil
         and SW.purchaseKey({ ok = true }) == "IGUI_MSH_Slots_PaidDone", "付款逾時＝結果未知（保留付款鎖）；拒絕＝顯示原因")
@@ -697,6 +705,15 @@ return function(T)
     T.advance(MSH.Client.SLOTS_GAP_MS)   -- 名額摘要同時一筆、間隔 SLOTS_GAP_MS（Client.refreshSlots）
     q[5]({ ok = true, quote = { id = "Q1", orderId = "O1", amount = 4000, currency = "survivor" } })
     check(lastCall("purchase") == nil and countCmd("slots") == nSlots + 1, "報價金額和確認頁不同：不付款、重抓摘要")
+    answer("slots", slotsData)
+    fw.click(sp.rent2)
+    fw.dialog.onResult(true)
+    nSlots = countCmd("slots")
+    T.advance(MSH.Client.SLOTS_GAP_MS)
+    lastCall("quote")[5]({ ok = true, quote = { id = "Q1r", orderId = "O1r", amount = 300, currency = "survivor",
+        termsRevision = 6, periods = 1 }, snapshot = { plan = { rentalDays = 7, revision = 6 } } })
+    check(lastCall("purchase") == nil and countCmd("slots") == nSlots + 1 and w.message == "IGUI_MSH_Slots_TermsChanged"
+        and w.messageToken == "warning", "同價但每期天數改了（確認頁 30 天、報價那一版 7 天）：不付款、說明、重抓摘要")
     answer("slots", slotsData)
     fw.click(sp.buy2)
     fw.dialog.onResult(true)

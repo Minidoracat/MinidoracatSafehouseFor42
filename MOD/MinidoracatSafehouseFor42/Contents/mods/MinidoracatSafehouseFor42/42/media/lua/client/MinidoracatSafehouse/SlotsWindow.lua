@@ -210,6 +210,14 @@ function SW.quoteMatches(q, expect)
     return type(q) == "table" and type(expect) == "table" and q.amount == expect.amount and q.currency == expect.currency
 end
 
+-- 租用另核對每期天數與期數（Astra 02：確認頁到報價之間服主同價改天數，金額對得上也不付）。plan＝和報價同一版的方案
+-- （報價回覆的 snapshot.plan，revision 要等於 quote.termsRevision）；讀不到就不付。期數沒帶＝1（Economy 報價規則）
+function SW.termsMatch(q, expect, plan)
+    if expect.days == nil then return true end
+    return type(plan) == "table" and plan.revision == q.termsRevision and plan.rentalDays == expect.days
+        and (q.periods or 1) == (expect.periods or 1)
+end
+
 -- 購買回覆 → 狀態鍵；伺服器拒絕回 nil（呼叫端顯示原因）。名額是 instant 商品，受理就是完成（VM BU.purchaseKey :62）
 function SW.purchaseKey(res)
     if res.unknown or res.error == "timeout" then return "IGUI_MSH_Slots_NoAnswer" end
@@ -778,7 +786,7 @@ function SW.onRent(w, btn)
     if t == nil or t.rentPrice == nil or not (t.rent and t.rent.open) or not SW.canPurchase(w) then return end
     local price = t.rentPrice
     SW.confirm(w, getText("IGUI_MSH_Slots_ConfirmRent", t.tier, SW.money(SW.api(), price), price.days or 0), function()
-        SW.startQuote(w, t.tier, "rental", 1, { amount = price.amount, currency = price.currency })
+        SW.startQuote(w, t.tier, "rental", 1, { amount = price.amount, currency = price.currency, days = price.days or 0 })
         -- 新租付款成功後直接問要不要開自動續租（續租、管理視窗的保險不問）
         if w.busy == "quote" then w.pay.offerAuto = true end
     end)
@@ -791,7 +799,8 @@ function SW.onRenew(w, btn)
     local plan = type(env) == "table" and env.plan or nil
     local r = SW.findRental(env, btn.internal)
     if plan == nil or r == nil or not SW.canPurchase(w) then return end
-    local expect = { amount = (plan.rentalPrice or 0) * (r.quantity or 1), currency = plan.rentalCurrency }
+    local expect = { amount = (plan.rentalPrice or 0) * (r.quantity or 1), currency = plan.rentalCurrency,
+        days = plan.rentalDays or 0 }
     SW.confirm(w, getText("IGUI_MSH_Slots_ConfirmRenew", btn.tier, SW.money(E, expect), plan.rentalDays or 0), function()
         SW.startQuote(w, btn.tier, "rental", nil, expect, r.id)
     end)
@@ -836,9 +845,19 @@ function SW.onQuote(w, res)
         SW.say(w, getText("IGUI_MSH_Slots_PriceChanged", SW.money(SW.api(), res.quote)), "warning")
         SW.reload(w)
     elseif p ~= nil then
-        return SW.purchase(w, res.quote)
+        local plan = SW.quotePlan(res, p.product)
+        if SW.termsMatch(res.quote, p.expect, plan) then return SW.purchase(w, res.quote) end
+        SW.say(w, getText("IGUI_MSH_Slots_TermsChanged", SW.money(SW.api(), res.quote),
+            type(plan) == "table" and plan.rentalDays or "-"), "warning")
+        SW.reload(w)
     end
     SW.relayout(w)
+end
+
+-- 報價回覆帶的方案（Economy 寫入回覆都附 snapshot，客戶端先 adopt 才回呼）；沒帶時退回快取
+function SW.quotePlan(res, product)
+    local env = type(res.snapshot) == "table" and res.snapshot or SW.api().getState(SW.SRC, product)
+    return type(env) == "table" and env.plan or nil
 end
 
 -- 付款前先記下伺服器指定的 orderId；之後只查這一筆，不用其他訂單猜結果

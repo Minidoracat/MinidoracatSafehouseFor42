@@ -1342,8 +1342,11 @@ end
 function W.onRelease(self)
     local d = self.detail
     if d == nil or self.busy ~= nil then return end
-    local parts = {}
-    for i, k in ipairs(MW.releaseKeys(d, self:redrawLeft())) do parts[i] = getText(k) end
+    -- 第一列寫清楚是哪一間：名稱可能重複或被清單截字（Astra 13）；左上角同概覽「位置」列
+    local b = type(d.rects) == "table" and #d.rects > 0 and MSH.Rect.bounds(d.rects) or nil
+    local parts = { getText("IGUI_MSH_Manager_ReleaseWhich", d.title or "", d.claimId, d.deedTier or "-", b and b.x or "-",
+        b and b.y or "-") }
+    for _, k in ipairs(MW.releaseKeys(d, self:redrawLeft())) do parts[#parts + 1] = getText(k) end
     self.UI.Dialog.show(MSH.Client.windowOpts(self.UI, { title = getText("IGUI_MSH_Manager_ReleaseTitle"),
         text = table.concat(parts, "\n"),
         theme = self.theme, danger = true, confirmText = getText("IGUI_MSH_Manager_ReleaseOk"),
@@ -1359,8 +1362,13 @@ end
 function W.onLeave(self)
     local d = self.detail
     if d == nil or self.busy ~= nil then return end
+    local text = getText("IGUI_MSH_Manager_LeaveText", d.title or "")
+    -- leave 只刪自己的 grant（Sharing.lua Sh.leave）：還在分享陣營裡就照樣靠陣營進得來
+    if type(d.factionShare) == "table" then
+        text = text .. "\n" .. getText("IGUI_MSH_Share_FactionKeeps", d.factionShare.name or "")
+    end
     self.UI.Dialog.show(MSH.Client.windowOpts(self.UI, { title = getText("IGUI_MSH_Manager_LeaveTitle"),
-        text = getText("IGUI_MSH_Manager_LeaveText", d.title or ""), theme = self.theme, danger = true,
+        text = text, theme = self.theme, danger = true,
         confirmText = getText("IGUI_MSH_Manager_LeaveOk"), cancelText = getText("UI_Cancel"),
         onResult = function(ok)
             if not ok then return end
@@ -1399,7 +1407,7 @@ function W.onInsure(self)
     local maxDays = MSH.isInt(ins.maxDays) and ins.maxDays or 365   -- Economy RENTAL_PERIODS_MAX
     self.UI.Dialog.show(MSH.Client.windowOpts(self.UI, { title = getText("IGUI_MSH_Manager_InsureTitle"),
         text = getText("IGUI_MSH_Manager_InsureAsk", MSH.SlotsWindow.money(E, { amount = ins.price, currency = ins.currency }),
-            maxDays),
+            maxDays, ins.tier),
         theme = self.theme, input = { text = "", onlyNumbers = true }, confirmText = getText("IGUI_MSH_Manager_InsureNext"),
         cancelText = getText("UI_Cancel"),
         onResult = function(ok, input) if ok then self:insureConfirm(d, ins, input, maxDays) end end }))
@@ -1413,11 +1421,12 @@ function W:insureConfirm(d, ins, input, maxDays)
     local now = getTimestampMs()
     local left = self.idleDeadline and math.max(0, self.idleDeadline - now) or 0
     local insured = self.insuredUntil and math.max(0, self.insuredUntil - now) or 0
-    local total = { amount = ins.price * days, currency = ins.currency }
+    -- 保險商品每期 1 天（Economy.lua 的保險方案），一次付 days 期：報價要對上天數與期數才付（Astra 02）
+    local total = { amount = ins.price * days, currency = ins.currency, days = 1, periods = days }
     local est = self:dateText(now + MW.insureEstimate(left, insured, d.idle.days, days)) or "-"
     self.UI.Dialog.show(MSH.Client.windowOpts(self.UI, { title = getText("IGUI_MSH_Manager_InsureTitle"),
         text = getText("IGUI_MSH_Manager_InsureConfirm", days, SW.money(E, { amount = ins.price, currency = ins.currency }),
-            SW.money(E, total), est),
+            SW.money(E, total), est, ins.tier),
         theme = self.theme, confirmText = getText("IGUI_MSH_Slots_Pay"), cancelText = getText("UI_Cancel"),
         onResult = function(ok)
             local p = self.ins

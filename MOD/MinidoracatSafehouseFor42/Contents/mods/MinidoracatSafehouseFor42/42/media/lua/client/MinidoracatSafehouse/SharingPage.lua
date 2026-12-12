@@ -816,9 +816,14 @@ function Page.onStop(p)
     local users = {}
     for i, r in ipairs(p:pickedRows()) do users[i] = r.user end
     local one = #users == 1
+    local text = getText("IGUI_MSH_Share_StopText", table.concat(users, getText("IGUI_MSH_Share_ListSep")))
+    -- unshareMany 只刪個人 grant（Sharing.lua Sh.unshareMany）：還在分享陣營裡的人照樣靠陣營進得來
+    if type(d.factionShare) == "table" then
+        text = text .. "\n" .. getText("IGUI_MSH_Share_FactionKeeps", d.factionShare.name or "")
+    end
     host.UI.Dialog.show(MSH.Client.windowOpts(host.UI, {
         title = one and getText("IGUI_MSH_Share_StopTitle", users[1]) or getText("IGUI_MSH_Share_StopTitleMany", #users),
-        text = getText("IGUI_MSH_Share_StopText", table.concat(users, getText("IGUI_MSH_Share_ListSep"))),
+        text = text,
         theme = host.theme, danger = true, confirmText = getText("IGUI_MSH_Share_StopOk"), cancelText = getText("UI_Cancel"),
         onResult = function(ok)
             if not ok then return end
