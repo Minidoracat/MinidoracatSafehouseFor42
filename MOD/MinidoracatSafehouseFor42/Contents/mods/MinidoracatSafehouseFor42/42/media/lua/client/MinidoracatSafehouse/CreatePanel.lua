@@ -475,7 +475,8 @@ function P.onSubmit(m, res)
         return
     end
     if m.closed then return end
-    m.phase, m.failCode, m.failDetail, m.pass = P.PREVIEW, res.code, res, false
+    -- 上一輪預檢的通過項不留（伺服器剛拒的那項也在裡面，同 P.onPreview 失敗）
+    m.phase, m.failCode, m.failDetail, m.pass, m.checks = P.PREVIEW, res.code, res, false, {}
     P.collectMarks(m)
     changed(m)
 end
@@ -1027,10 +1028,9 @@ local function layoutPending(v, y, list, right)
     return y
 end
 
--- 狀態改變時重排（不在每幀做）：藏全部控制項 → 依狀態放文字與按鈕 → 調高度 → 焦點框移到有效目標
-function V.layout(v)
+-- 排一次；展開的通過項一項一行會超出螢幕時回 true、不套高度（V.layout 改併成一段再排）
+local function layoutPass(v)
     local m = v.m
-    if v.win == nil or m.phase == P.DONE then return end
     for _, b in pairs(v.btn) do b:setVisible(false) end
     for _, c in ipairs(v.chips) do c:setVisible(false) end
     v.field:setVisible(false)
@@ -1052,14 +1052,23 @@ function V.layout(v)
     y = row(v, list, y + 4, right) + PAD - GAP
     local h = v.top + y
     local sh = getCore():getScreenHeight()
-    if h > sh and v.expanded and not v.compact then
-        v.compact = true
-        return V.layout(v)
-    end
+    if h > sh and v.expanded and not v.compact then return true end
     v.body:setHeight(y)
     v.win:setHeight(h)
     -- 長高（預檢通過多了名稱欄與地契卡、展開通過項）時不超出螢幕底
     if v.win:getY() + h > sh then v.win:setY(math.max(0, sh - h)) end
+    return false
+end
+
+-- 狀態改變時重排（不在每幀做）：藏全部控制項 → 依狀態放文字與按鈕 → 調高度 → 焦點框移到有效目標。
+-- 每次先照一項一行排，放不下才併成一段（內容變短就回到一項一行）
+function V.layout(v)
+    if v.win == nil or v.m.phase == P.DONE then return end
+    v.compact = false
+    if layoutPass(v) then
+        v.compact = true
+        layoutPass(v)
+    end
     local Focus = v.UI.Focus
     if Focus ~= nil and Focus.invalidate ~= nil then Focus.invalidate(v.win) end
 end
@@ -1229,7 +1238,7 @@ local function buildButtons(v, m, UI, theme)
         clear = button("IGUI_MSH_Select_Clear", function() P.clear(m) end),
         cancel = button("UI_Cancel", function() cancel(m) end),
         expand = button("IGUI_MSH_Create_Expand", function()
-            v.expanded, v.compact = not v.expanded, false
+            v.expanded = not v.expanded
             V.layout(v)
         end, "ghost"),
         recheck = button("IGUI_MSH_Create_Recheck", function() P.recheck(m, now()) end),

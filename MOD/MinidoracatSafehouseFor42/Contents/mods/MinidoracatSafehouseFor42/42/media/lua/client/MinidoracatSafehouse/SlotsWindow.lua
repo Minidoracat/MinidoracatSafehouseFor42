@@ -102,7 +102,7 @@ function Flow:begin(width)
     end
 end
 
--- 底板記一塊（token 是色票名；舊框架沒有的色票由呼叫端給退值）
+-- 底板記一塊（token 是色票名或色表；舊框架沒有的色票由呼叫端給退值）
 function Flow:rect(x, y, w, h, color)
     local b = self.backdrop
     local o = b.n * 5
@@ -663,9 +663,11 @@ end
 -- 送佇列的下一級；一級讀不到只記在那一級（卡內寫原因與〔重試〕），接著讀下一級
 function SW.pumpState(w)
     local E = SW.api()
-    if w.stateBusy ~= nil or E == nil or not SW.ready(w) then return end
-    if not SW.visible(w) then
-        w.stateQueue = {}   -- 關窗就不再讀；重開時摘要回來（SW.onSlots）重排
+    if w.stateBusy ~= nil then return end
+    if E == nil or not SW.ready(w) or not SW.visible(w) then
+        -- 讀不了（沒有 Economy 客戶端、伺服器說不能付費）或關窗就不再排；摘要回來（SW.onSlots）重排。
+        -- 留著的話佇列永遠不空，帶入的等級（focusTier）一直不放
+        w.stateQueue = {}
         return
     end
     local n = table.remove(w.stateQueue, 1)

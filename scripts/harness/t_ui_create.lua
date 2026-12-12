@@ -659,6 +659,7 @@ return function(T)
     local _, k9 = frame()
     check(vm.phase == P.PREVIEW and k9["14,11"] == err and k9["16,11"] == err and k9["17,11"] == acc,
         "建立失敗回 preview：失敗結果帶的道路格也標出")
+    check(next(vm.checks) == nil, "建立被拒時清掉舊的通過項：剛被拒的道路不算進「其他 N 項通過」（oracle L2）")
     P.recheck(vm, T.now)
     T.tick(7)
     reply(lastSent(), { pass = false, checks = { { name = "size", ok = false, code = "TOO_BIG", maxSide = 40, maxArea = 1600 } } })
