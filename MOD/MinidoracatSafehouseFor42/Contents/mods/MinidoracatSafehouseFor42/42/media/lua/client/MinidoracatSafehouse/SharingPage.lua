@@ -228,8 +228,10 @@ local function rowClass()
             theme:fill(self, 0, 0, w, h, "hover")
         end
         local by = math.floor((h - 14) / 2)
-        if row.block ~= nil then
-            theme:border(self, 6, by, 14, 14, "textFaint", "rect")
+        if row.block ~= nil then   -- 不能勾：鎖頭（share-var1）；框架沒這張圖時退回空框
+            if not p.host.UI.Icons.draw(self, "lock", 6, by, 14, c.textFaint, 1) then
+                theme:border(self, 6, by, 14, 14, "textFaint", "rect")
+            end
         elseif on then
             theme:fill(self, 6, by, 14, 14, "accent", "rect")
             p.host.UI.Icons.draw(self, "check", 6, by, 14, c.onAccent or c.surface, 1)
@@ -534,15 +536,18 @@ end
 -- 依 detail 排版（捲動內容座標 x0, y0 起、寬 w）；回傳內容底部 y。名單太長、下面的表單被擠出捲動區時，名單收短成自己捲
 -- （至少 SP.MIN_ROWS 列），表單留在看得到的地方（2026-10-20 實機 sh-bulk-en-1020a：英文字型 5 位成員，選了人之後表單整個
 -- 在可視區外）。先照全部列排一次，超出捲動區就收短名單再排一次；名單尺寸最後才定（resize 會重建 cell 池）。
--- 收短後有選人、表單還是放不下（sh-bulk-en-1020b：字大、chip 換行），差多少寫在 self.short，管理視窗照它長高（W:grow）
+-- 收短後有選人、表單還是放不下（sh-bulk-en-1020b：字大、chip 換行），差多少寫在 self.short，管理視窗照它長高（W:grow）。
+-- 有選人時表單卡貼捲動區底（share-var1，使用者 2026-12-12）；沒選人時不貼：底下的玩家名稱輸入框要往下掛候選清單
 function Page:layout(d, x0, y0, w)
-    local bottom = self:layoutWith(d, x0, y0, w, nil)
+    local bottom = self:layoutWith(d, x0, y0, w, nil, 0)
     local stride = self.host.ch + SP.ROW_GAP
     local fit = self.listH - (bottom - y0 - self.parent.height)
     if fit < self.listH and self.listH > SP.MIN_ROWS * stride + SP.ROW_GAP then
         local rows = math.max(SP.MIN_ROWS, math.floor((fit - SP.ROW_GAP) / stride))
-        bottom = self:layoutWith(d, x0, y0, w, rows * stride + SP.ROW_GAP)
+        bottom = self:layoutWith(d, x0, y0, w, rows * stride + SP.ROW_GAP, 0)
     end
+    local spare = self.parent.height - (bottom - y0)
+    if self.count > 0 and spare > 0 then bottom = self:layoutWith(d, x0, y0, w, self.listH, spare) end
     self.short = self.count > 0 and math.max(0, bottom - y0 - self.parent.height) or 0
     local list = self.list
     if self.listH > 0 then
@@ -555,8 +560,8 @@ function Page:layout(d, x0, y0, w)
     return bottom
 end
 
--- 排一次；cap＝名單最多多高（nil＝放下全部列）。self.listH 記這次名單用的高度
-function Page:layoutWith(d, x0, y0, w, cap)
+-- 排一次；cap＝名單最多多高（nil＝放下全部列）、push＝表單卡往下推多少。self.listH 記這次名單用的高度
+function Page:layoutWith(d, x0, y0, w, cap, push)
     local host = self.host
     local L, fh, ch, gap = self.lines, host.fh, host.ch, host.GAP
     if d.claimId ~= self.claimId then
@@ -642,8 +647,12 @@ function Page:layoutWith(d, x0, y0, w, cap)
         if n < 2 then y = host:addWrapped(L, getText("IGUI_MSH_Share_PickHint"), 0, y, w, "textMuted") end
     end
 
-    -- 表單：沒選＝新增分享；選一位＝改他的權限；選兩位以上＝一起改（使用者 2026-10-20 核准）
-    y = y + gap * 3
+    -- 表單：沒選＝新增分享；選一位＝改他的權限；選兩位以上＝一起改（使用者 2026-10-20 核准）。整個表單包成卡
+    -- （share-var1）：標題列右側寫這次要加／拿掉的權限（放不下就寫在 chip 下面），〔套用〕在左、〔停止分享〕貼卡右緣
+    y = y + gap * 3 + push
+    local cardY, pad = y, gap * 2
+    local ix, iw = x0 + pad, w - pad * 2
+    y = y + pad
     local picks = self:pickedRows()
     local head
     if n == 0 then
@@ -655,7 +664,21 @@ function Page:layoutWith(d, x0, y0, w, cap)
         head = getText("IGUI_MSH_Share_EditMany", n)
         self:countHave(picks)
     end
-    L:add(host:fit(head, w), 0, y, "text")
+    local add, remove, addText, removeText = 0, 0, nil, nil
+    if n > 0 then
+        add, remove = self:delta()
+        if add > 0 then addText = getText("IGUI_MSH_Share_Adding", SP.bitsText(add)) end
+        if remove > 0 then removeText = getText("IGUI_MSH_Share_Removing", SP.bitsText(remove)) end
+    end
+    local aw = addText and host:measure(addText) or 0
+    local rw = removeText and host:measure(removeText) or 0
+    local sumW = aw + rw + ((addText and removeText) and gap * 2 or 0)
+    local inline = sumW > 0 and host:measure(head) + gap * 2 + sumW <= iw
+    if inline then
+        if addText then L:add(addText, pad + iw - sumW, y, "accent") end
+        if removeText then L:add(removeText, pad + iw - rw, y, "errorText") end
+    end
+    L:add(host:fit(head, iw), pad, y, "text")
     y = y + fh + gap
     -- 遠距拿取的 chip 只在沙盒是「可遠距拿取」時排出（沒開時勾了也沒作用，2026-10-20 審查）；收起來不會洗掉已存的位元
     -- （新增時 shareBits 只看 chipAllowed；改既有成員只送改過的 chip）
@@ -669,14 +692,14 @@ function Page:layoutWith(d, x0, y0, w, cap)
             shown[#shown + 1] = b
         end
     end
-    y = host:flow(shown, x0, y0 + y, w) - y0 + gap
+    y = host:flow(shown, ix, y0 + y, iw) - y0 + gap
 
     if n == 0 then
         -- 再選對象：玩家名稱＋〔分享給玩家〕、〔分享給陣營〕（只限屋主、伺服器設定允許）
         self.btnSave:setVisible(false)
         self.btnStop:setVisible(false)
         local field = self.ac.field
-        field:setWidth(math.min(180, w))
+        field:setWidth(math.min(180, iw))
         self.ac:setVisible(true)
         self.ac:setEnabled(idle)
         self.btnUser:setEnabled(idle)
@@ -686,7 +709,7 @@ function Page:layoutWith(d, x0, y0, w, cap)
             self.btnFaction:setEnabled(idle)
             targets[#targets + 1] = self.btnFaction
         end
-        y = host:flow(targets, x0, y0 + y, w) - y0
+        y = host:flow(targets, ix, y0 + y, iw) - y0
         -- 下拉掛在輸入框下面、高度不超過捲動區扣掉輸入框（管理視窗開著時每幀把它捲進可視區，W:prerender）
         self.ac:anchorList(math.max(0, self.parent.height - host.ch - 2 * gap))
     else
@@ -694,19 +717,24 @@ function Page:layoutWith(d, x0, y0, w, cap)
         self.ac:setVisible(false)
         self.btnUser:setVisible(false)
         self.btnFaction:setVisible(false)
-        if n > 1 then y = host:addWrapped(L, getText("IGUI_MSH_Share_ManyHint"), 0, y, w, "textMuted") + gap end
-        local add, remove = self:delta()
-        if add > 0 then y = host:addWrapped(L, getText("IGUI_MSH_Share_Adding", SP.bitsText(add)), 0, y, w, "accent") end
-        if remove > 0 then
-            y = host:addWrapped(L, getText("IGUI_MSH_Share_Removing", SP.bitsText(remove)), 0, y, w, "errorText")
+        if n > 1 then y = host:addWrapped(L, getText("IGUI_MSH_Share_ManyHint"), pad, y, iw, "textMuted") + gap end
+        if not inline and sumW > 0 then
+            if addText then y = host:addWrapped(L, addText, pad, y, iw, "accent") end
+            if removeText then y = host:addWrapped(L, removeText, pad, y, iw, "errorText") end
+            y = y + gap
         end
-        if add + remove > 0 then y = y + gap end
-        self.btnSave:setTitle(n == 1 and getText("IGUI_MSH_Share_Save") or getText("IGUI_MSH_Share_ApplyMany", n))
-        self.btnSave:setEnabled(idle and add + remove > 0)
-        self.btnStop:setTitle(n == 1 and getText("IGUI_MSH_Share_StopOne") or getText("IGUI_MSH_Share_StopMany", n))
-        self.btnStop:setEnabled(idle)
-        y = host:flow({ self.btnSave, self.btnStop }, x0, y0 + y, w) - y0
+        local save, stop = self.btnSave, self.btnStop
+        save:setTitle(n == 1 and getText("IGUI_MSH_Share_Save") or getText("IGUI_MSH_Share_ApplyMany", n))
+        save:setEnabled(idle and add + remove > 0)
+        stop:setTitle(n == 1 and getText("IGUI_MSH_Share_StopOne") or getText("IGUI_MSH_Share_StopMany", n))
+        stop:setEnabled(idle)
+        host:place(save, ix, y0 + y)
+        if save.width + gap + stop.width > iw then y = y + ch + gap end   -- 同列放不下：〔停止分享〕換到下一行，照樣靠右
+        host:place(stop, ix + math.max(0, iw - stop.width), y0 + y)
+        y = y + ch
     end
+    y = y + pad
+    L:card(0, cardY, w, y - cardY)
     L:setWidth(w)
     L:setHeight(y)
     return y0 + y

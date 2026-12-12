@@ -89,13 +89,18 @@ function MW.releaseKeys(d, redrawLeftMs)
     return keys
 end
 
--- 〔重新框選〕的標題：剩餘時間，伺服器有給剩餘次數（actions.redrawsLeft，沙盒 RedrawLimit）時一併顯示；
--- 舊伺服器沒有這欄就只顯示時間。次數用「還能 N 次」式的句子，不寫「N＋複數名詞」
-function MW.redrawTitle(leftMs, redrawsLeft)
-    if MSH.isInt(redrawsLeft) and redrawsLeft > 0 then
-        return getText("IGUI_MSH_Manager_RedrawTimes", MW.clock(leftMs), redrawsLeft)
-    end
+-- 〔重新框選〕的標題：剩餘時間。剩餘次數（actions.redrawsLeft，沙盒 RedrawLimit）寫在概覽「範圍」列的值（MW.rangeText）
+function MW.redrawTitle(leftMs)
     return getText("IGUI_MSH_Manager_Redraw", MW.clock(leftMs))
+end
+
+-- 「範圍」列的值：伺服器有給剩餘次數時寫「還能重新框選 N 次」（「還能 N 次」式的句子，不寫「N＋複數名詞」）；
+-- 舊伺服器沒有這欄、或時限已過只剩〔用地契升級〕時空白
+function MW.rangeText(leftMs, redrawsLeft)
+    if leftMs > 0 and MSH.isInt(redrawsLeft) and redrawsLeft > 0 then
+        return getText("IGUI_MSH_Manager_RedrawsLeft", redrawsLeft)
+    end
+    return ""
 end
 
 -- 倒數 m:ss（秒無條件進位；固定寬度另由版面以 0 量寬）
@@ -199,15 +204,31 @@ local V = nil
 local function classes()
     if V ~= nil then return V end
     V = {}
-    -- 文字列：排版時 add 好（text, x, y, token, icon, font），render 只畫、不配置
+    -- 文字列：排版時 add 好（text, x, y, token, icon, font），render 只畫、不配置。card／rule 是卡片底與 1px 分隔線
+    -- （mgr-var1、share-var1），畫在文字底下；card 色票是框架 rev 22，舊框架退 hover（同一種淡白底）
     local Lines = ISPanel:derive("MSHManagerLines")
-    function Lines:clear() self.rows = {} end
-    function Lines:add(text, x, y, token, icon, font)
+    function Lines:clear() self.rows, self.rects = {}, {} end
+    function Lines:card(x, y, w, h) self.rects[#self.rects + 1] = { x = x, y = y, w = w, h = h, card = true } end
+    function Lines:rule(x, y, w) self.rects[#self.rects + 1] = { x = x, y = y, w = w, h = 1 } end
+    function Lines:add(text, x, y, ...)
+        local token, icon, font = ...
         self.rows[#self.rows + 1] = { text = text or "", x = x, y = y, token = token or "text", icon = icon,
             font = font or UIFont.Small }
     end
     function Lines:render()
-        local c = self.theme.colors
+        local theme = self.theme
+        local c = theme.colors
+        local rects = self.rects
+        local cardToken = c.card and "card" or "hover"
+        for i = 1, #rects do
+            local r = rects[i]
+            if r.card then
+                theme:fill(self, r.x, r.y, r.w, r.h, cardToken)
+                theme:border(self, r.x, r.y, r.w, r.h, "border")
+            else
+                theme:fill(self, r.x, r.y, r.w, r.h, "border")
+            end
+        end
         local rows, size = self.rows, self.iconSize
         for i = 1, #rows do
             local r = rows[i]
@@ -265,8 +286,8 @@ end
 local W = {}
 W.__index = W
 
-local function measure(s, font)
-    return getTextManager():MeasureStringX(font or UIFont.Small, s)              -- ISButton.lua:233
+local function measure(s)
+    return getTextManager():MeasureStringX(UIFont.Small, s)              -- ISButton.lua:233
 end
 
 function W.new(UI)
@@ -305,7 +326,7 @@ function W:newLines(parent)
     l.background = false
     l.wantMouseEvents = false          -- 純顯示：不吃下層點擊（pitfalls.md UI「純顯示的置頂面板會吃掉下層點擊」）
     l.theme, l.UI, l.iconSize, l.iconDy = self.theme, self.UI, 14, self.iconDy
-    l.rows = {}
+    l.rows, l.rects = {}, {}
     l:initialise()
     parent:addChild(l)
     return l
@@ -320,6 +341,8 @@ end
 function W:fit(s, w)
     return self.UI.Text.fit(s or "", w, UIFont.Small)
 end
+
+function W:measure(s) return measure(s) end
 
 -- 依序排一排元件，放不下就換行；回傳最後一排的底
 function W:flow(items, x0, y, w)
@@ -342,8 +365,8 @@ function W:addWrapped(L, text, x, y, w, token, font)
     return y + #lines * lh
 end
 
-local LABELS = { "Role", "Owner", "Location", "Source", "Slot", "Created", "Status", "ReleaseAt", "Idle", "Respawn", "Gap",
-    "FactionGap", "Roads", "Resources", "Spawns", "Number" }
+local LABELS = { "Role", "Owner", "Location", "Source", "Slot", "Created", "Shares", "ReleaseAt", "Idle", "Respawn", "Range",
+    "Gap", "FactionGap", "Roads", "Resources", "Spawns", "Number" }
 
 function W:build()
     local UI, win = self.UI, self.win
@@ -361,10 +384,12 @@ function W:build()
             { id = "mine", label = getText("IGUI_MSH_Manager_AreaMine", 0) },
             { id = "shared", label = getText("IGUI_MSH_Manager_AreaShared", 0) } } })
     body:addChild(self.areaTabs)
-    self.btnRefresh = self:button(body, getText("IGUI_MSH_Manager_Refresh"), W.onRefresh, self, nil, "reload")
+    -- 上列分主次（mgr-var1）：〔建立安全屋〕是主按鈕，〔重新整理〕只有圖示（說明放 tooltip，也是鍵盤焦點的說明）
+    self.btnRefresh = self:button(body, "", W.onRefresh, self, nil, "reload", self.ch)
+    self.btnRefresh:setTooltip(getText("IGUI_MSH_Manager_Refresh"))
     self.btnSlots = self:button(body, getText("IGUI_MSH_Manager_Slots"), W.onSlots, self, nil, "coins")
     self.btnIndoor = self:button(body, getText("IGUI_MSH_Manager_Indoor"), W.onIndoor, self, nil, "house")
-    self.btnCreate = self:button(body, getText("IGUI_MSH_Manager_Create"), W.onCreate, self, nil, "plus")
+    self.btnCreate = self:button(body, getText("IGUI_MSH_Manager_Create"), W.onCreate, self, "primary", "plus")
     self.btnAdmin = self:button(body, getText("IGUI_MSH_Manager_Admin"), W.onAdmin, self, nil, "settings")
 
     local c = self.theme.colors
@@ -724,7 +749,7 @@ function W:prerender(body)
         self.dirty = true
         return
     end
-    self.btnRedraw:setTitle(MW.redrawTitle(left, self.redrawsLeft))
+    self.btnRedraw:setTitle(MW.redrawTitle(left))
 end
 
 -- ===== 版面 =====
@@ -744,13 +769,17 @@ function W:layout()
     self.wellX = nil
 
     -- 上列：左邊兩區分頁，右邊動作；放不下就把動作換到第二排，第二排也放不下（最小寬 300）就從左邊排、放不下再換行
+    -- right 由右往左排：由左到右是〔建立安全屋〕〔名額〕〔室內檢查〕〔管理員〕〔重新整理〕（mgr-var1）。沒有安全屋時
+    -- 空狀態的〔建立安全屋〕才是主按鈕，上列這顆退一般樣式（一個畫面只有一顆 primary）
     local claims = MSH.Client.claims
     self:place(self.areaTabs, PAD, PAD)
+    local empty = self.listState == "ready" and #claims.mine + #claims.shared == 0
+    self.btnCreate:setStyle(empty and "normal" or "primary")
     local right = { self.btnRefresh }
-    if MSH.SlotsWindow then right[#right + 1] = self.btnSlots end
-    if MSH.IndoorPanel then right[#right + 1] = self.btnIndoor end
-    if MSH.CreatePanel then right[#right + 1] = self.btnCreate end
     if MSH.AdminPanel and MW.isAdmin() then right[#right + 1] = self.btnAdmin end
+    if MSH.IndoorPanel then right[#right + 1] = self.btnIndoor end
+    if MSH.SlotsWindow then right[#right + 1] = self.btnSlots end
+    if MSH.CreatePanel then right[#right + 1] = self.btnCreate end
     local need = 0
     for _, b in ipairs(right) do need = need + b.width + GAP end
     local by = PAD
@@ -787,7 +816,7 @@ function W:layout()
     end
     local mainH = footY - GAP - mainTop
 
-    if self.listState == "ready" and #claims.mine + #claims.shared == 0 then
+    if empty then
         if self:layoutEmpty(PAD, mainTop, BW - PAD * 2, mainTop + mainH) then return self:layout() end
         return
     end
@@ -981,161 +1010,210 @@ function W:layoutDetail(dx, y, dw, h)
     end
 end
 
--- 一列「標籤　值」：值換行不截
-function W:infoRow(L, labelKey, value, y, vx, vw, token)
-    L:add(self:fit(getText("IGUI_MSH_Manager_Label_" .. labelKey), vx - MW.GAP), 0, y, "textMuted")
+-- 一列「標籤　值」：值換行不截。選用 token、x0（標籤左緣；兩欄的右欄、卡片裡用），vx＝值的左緣
+function W:infoRow(L, labelKey, value, y, vx, vw, ...)
+    local token, x0 = ...
+    x0 = x0 or 0
+    L:add(self:fit(getText("IGUI_MSH_Manager_Label_" .. labelKey), vx - x0 - MW.GAP), x0, y, "textMuted")
     return self:addWrapped(L, value, vx, y, vw, token or "text") + 4
+end
+
+-- 一列「標籤　值」＋這一列的按鈕靠右（mgr-var1）。值留不到 6 個字高的寬時按鈕換到下一行靠右；按鈕一行也排不下
+-- （最小寬 300）就從左邊換行排。回傳這一列的底
+function W:actionRow(L, labelKey, value, token, btns, y, vx, cw)
+    local GAP, ch = MW.GAP, self.ch
+    local bw = 0
+    for i = 1, #btns do bw = bw + btns[i].width + GAP end
+    if #btns == 0 then return self:infoRow(L, labelKey, value, y, vx, cw - vx, token) end
+    local inline = cw - vx - bw >= self.fh * 6
+    local dy = math.floor((ch - self.fh) / 2)
+    local ny = self:infoRow(L, labelKey, value, y + dy, vx, inline and cw - vx - bw or cw - vx, token)
+    local by = inline and y or ny
+    if bw - GAP > cw then return self:flow(btns, 0, by, cw) end
+    local x = cw
+    for i = #btns, 1, -1 do
+        x = x - btns[i].width
+        self:place(btns[i], x, by)
+        x = x - GAP
+    end
+    return math.max(ny, by + ch)
 end
 
 function W:dateText(ms) return MSH.SlotsWindow.dateText(self.UI, ms) end
 
--- 概覽（§10.3 版面稿、§10.3「概覽」點）：角色、位置與面積、等級、canonical createdAt、狀態＋〔詳細〕、
---   〔重新框選 · 剩 m:ss〕、危險操作
+-- 概覽（mgr-var1，使用者 2026-12-12 核准）：最上面狀態卡（狀態、一句說明、〔詳細〕；〔讓出出生點範圍〕也在卡裡）、
+--   兩欄基本資料（欄寬不足退單欄）、閒置收回／重生點／範圍三列各帶自己的按鈕、分隔線下危險操作
 function W:layoutOverview(d, cw)
-    local L, GAP, ch, fh = self.lines, MW.GAP, self.ch, self.fh
+    local L, GAP, PAD, ch, fh = self.lines, MW.GAP, MW.PAD, self.ch, self.fh
     local a = d.actions or {}
     local idle = self.busy == nil
     local vx = math.min(self.labelW + GAP * 2, math.floor(cw / 3))
     local vw = cw - vx
+    local textDy = math.floor((ch - fh) / 2)
+    local left = self:redrawLeft()
     local y = 0
+
+    -- 狀態卡：已保護＝打勾＋文字（不用綠色）；其他＝警告圖示＋warning 色；下一步在下一行
+    local top, rest = MW.statusCodes(d)
+    local text, nextStep = MW.statusText(top)
+    local ok = top == "PROTECTED"
+    local iw = cw - PAD * 2
+    local bd = self.btnDetails
+    bd:setTitle(getText(self.expanded and "IGUI_MSH_Manager_HideDetails" or "IGUI_MSH_Manager_Details"))
+    self:place(bd, cw - PAD - bd.width, PAD)
+    L:add(self:fit(text, iw - bd.width - GAP - self.iconW), PAD, PAD + textDy, ok and "text" or "warning",
+        ok and "check" or "warning")
+    y = PAD + ch + 2
+    if nextStep then y = self:addWrapped(L, nextStep, PAD, y, iw, "textMuted") + 2 end
+    if self.expanded then
+        for _, code in ipairs(rest) do
+            local t, n = MW.statusText(code)
+            L:add(self:fit(t, iw - self.iconW), PAD, y, "warning", "warning")
+            y = y + fh + 2
+            if n then y = self:addWrapped(L, n, PAD, y, iw, "textMuted") + 2 end
+        end
+        if (top == "REPAIR_PAUSED" or top == "QUARANTINED") then
+            y = self:infoRow(L, "Number", tostring(d.claimId), y, PAD + vx, iw - vx, nil, PAD)
+        end
+        y = self:addWrapped(L, getText("IGUI_MSH_Manager_KnownLimits"), PAD, y, iw, "textMuted")
+    end
+    -- 壓到新角色出生點的保護區（伺服器 Claims C.spawnFixable，卡 #254）：提示；重新框選的時限內照常用〔重新框選〕
+    -- （提示也指向它），過了才給〔讓出出生點範圍〕（不限時、只能縮；伺服器 C.redrawTarget 在時限內走一般重畫）
+    if a.spawnFix then
+        y = self:addWrapped(L, getText(left > 0 and "IGUI_MSH_Manager_SpawnWarnRedraw" or "IGUI_MSH_Manager_SpawnWarn"), PAD,
+            y + GAP, iw, "warning", nil)
+        if left <= 0 and MSH.CreatePanel then
+            self.btnSpawnFix:setEnabled(idle)
+            self:place(self.btnSpawnFix, PAD, y + GAP)
+            y = y + GAP + ch
+        end
+    end
+    y = y + PAD
+    L:card(0, 0, cw, y)
+    y = y + GAP * 2
+
+    -- 基本資料：兩欄（左右各「標籤　值」，一列取兩邊較高的），每欄的值留不到 8 個字高的寬就退單欄
+    local info = {}
+    local function item(k, v, ...) info[#info + 1] = { k, v, (...) } end
     if d.actorRole == "owner" then
-        y = self:infoRow(L, "Role", getText("IGUI_MSH_Manager_RoleOwner"), y, vx, vw)
+        item("Role", getText("IGUI_MSH_Manager_RoleOwner"))
     else
-        y = self:infoRow(L, "Role", MSH.SharingPage.roleText(d.bits or 0), y, vx, vw)
+        item("Role", MSH.SharingPage.roleText(d.bits or 0))
         local o = type(d.roster) == "table" and d.roster[1] or nil
-        if o and o.role == "owner" then y = self:infoRow(L, "Owner", o.user or "", y, vx, vw) end
+        if o and o.role == "owner" then item("Owner", o.user or "") end
     end
     local rects = d.rects
     if type(rects) == "table" and #rects > 0 then
         local b, area = MSH.Rect.bounds(rects), MSH.Rect.listArea(rects)
-        local text = #rects > 1 and getText("IGUI_MSH_Manager_ShapeValue", b.x, b.y, b.w, b.h, area, #rects)
-            or getText("IGUI_MSH_Manager_RectValue", b.x, b.y, b.w, b.h, area)
-        y = self:infoRow(L, "Location", text, y, vx, vw)
+        item("Location", #rects > 1 and getText("IGUI_MSH_Manager_ShapeValue", b.x, b.y, b.w, b.h, area, #rects)
+            or getText("IGUI_MSH_Manager_RectValue", b.x, b.y, b.w, b.h, area))
     end
     if d.source == SRC.DEED then
-        y = self:infoRow(L, "Source", getText("IGUI_MSH_Manager_SourceDeed", d.deedTier or "-"), y, vx, vw)
+        item("Source", getText("IGUI_MSH_Manager_SourceDeed", d.deedTier or "-"))
     elseif d.source == SRC.LEGACY then
-        y = self:infoRow(L, "Source", getText("IGUI_MSH_Manager_SourceLegacy"), y, vx, vw)
+        item("Source", getText("IGUI_MSH_Manager_SourceLegacy"))
     else
-        y = self:infoRow(L, "Source", getText("IGUI_MSH_Manager_SourceFree"), y, vx, vw)
+        item("Source", getText("IGUI_MSH_Manager_SourceFree"))
     end
     local eco = type(d.economy) == "table" and d.economy or nil
     if eco and eco.paid then
-        y = self:infoRow(L, "Slot", getText("IGUI_MSH_Manager_SlotPaid", eco.tier or "-"), y, vx, vw)
+        item("Slot", getText("IGUI_MSH_Manager_SlotPaid", eco.tier or "-"))
     elseif eco and d.source ~= SRC.LEGACY then
-        y = self:infoRow(L, "Slot", getText("IGUI_MSH_Manager_SlotFree", eco.tier or "-"), y, vx, vw)
+        item("Slot", getText("IGUI_MSH_Manager_SlotFree", eco.tier or "-"))
     end
     local created = self:dateText(d.createdAt)
-    if created then y = self:infoRow(L, "Created", created, y, vx, vw) end
+    if created then item("Created", created) end
     local releaseAt = eco and self:dateText(eco.releaseAt)
-    if releaseAt then y = self:infoRow(L, "ReleaseAt", releaseAt, y, vx, vw, "warning") end
-    -- 閒置收回：倒數或「照租約」等；滑鼠提示寫規則（使用者 2026-10-14）
+    if releaseAt then item("ReleaseAt", releaseAt, "warning") end
+    if type(d.grants) == "table" then item("Shares", getText("IGUI_MSH_Manager_SharesValue", #d.grants)) end
+    local half = math.floor((cw - GAP * 3) / 2)
+    local hvx = math.min(self.labelW + GAP * 2, math.floor(half / 3))
+    local cols = half - hvx >= fh * 8 and 2 or 1
+    local x2 = half + GAP * 3
+    for i = 1, #info, cols do
+        local it = info[i]
+        if cols == 2 then
+            local ny = self:infoRow(L, it[1], it[2], y, hvx, half - hvx, it[3])
+            local it2 = info[i + 1]
+            if it2 then ny = math.max(ny, self:infoRow(L, it2[1], it2[2], y, x2 + hvx, half - hvx, it2[3], x2)) end
+            y = ny
+        else
+            y = self:infoRow(L, it[1], it[2], y, vx, vw, it[3])
+        end
+    end
+    y = y + GAP * 2
+
+    -- 閒置收回：倒數或「照租約」等，右邊〔延長保留〕；滑鼠提示寫規則（使用者 2026-10-14）。保險要屋主、伺服器說現在能買
+    -- （idle.insure）、Economy 客戶端能一次付多期；結果未知時只給〔查詢購買結果〕
     local ik = type(d.idle) == "table" and d.idle or nil
     local now = getTimestampMs()
     local idleLeft = self.idleDeadline and math.max(0, self.idleDeadline - now) or nil
     local itext, itoken = nil, nil
     if ik then itext, itoken = MW.idleText(ik, idleLeft) end
-    if itext then
-        local y0 = y
-        y = self:infoRow(L, "Idle", itext, y, vx, vw, itoken)
-        local hv = self.idleHover
-        local insured = self.insuredUntil and self.insuredUntil > now and self:dateText(self.insuredUntil) or nil
-        hv.tooltip = MW.idleTip(ik, insured)
-        hv:setWidth(cw)
-        hv:setHeight(y - y0)
-        self:place(hv, 0, y0)
-        self.idleShown = idleLeft and math.ceil(idleLeft / 60000) or nil
+    local ib = {}
+    local insure = ik and d.actorRole == "owner" and type(ik.insure) == "table" and MW.insureApi() and ik.insure or nil
+    if insure then
+        self.btnInsure:setEnabled(idle and MSH.SlotsWindow.canPurchase(self.ins))
+        ib[#ib + 1] = self.btnInsure
     end
-    -- 重生點：自己的點在這間＝座標；active 才顯示「未設定／在別間」（不是 active 的不能設）
+    if self.ins.order ~= nil and self.ins.claimId == d.claimId then
+        self.btnInsureCheck:setEnabled(self.ins.busy == nil)
+        ib[#ib + 1] = self.btnInsureCheck
+    end
+    if itext or #ib > 0 then
+        local y0 = y
+        y = self:actionRow(L, "Idle", itext or "", itoken, ib, y, vx, cw) + GAP
+        if itext then
+            local hv = self.idleHover
+            local insured = self.insuredUntil and self.insuredUntil > now and self:dateText(self.insuredUntil) or nil
+            hv.tooltip = MW.idleTip(ik, insured)
+            hv:setWidth(#ib > 0 and ib[1]:getY() == y0 and ib[1]:getX() - GAP or cw)
+            hv:setHeight(y - GAP - y0)
+            self:place(hv, 0, y0)
+            self.idleShown = idleLeft and math.ceil(idleLeft / 60000) or nil
+        end
+    end
+    -- 重生點：自己的點在這間＝座標＋〔清除重生點〕；active 才顯示「未設定／在別間」＋〔設為重生點〕（不是 active 的
+    -- 不能設；不能設時停用、下一行寫原因）
     local rs = type(d.respawn) == "table" and d.respawn or nil
     if rs and not (rs.here or d.lifecycle == LC.ACTIVE) then rs = nil end
+    self.respawnWhy = nil
     if rs then
         local h = rs.here
-        local text = h and getText("IGUI_MSH_Manager_RespawnHere", tostring(h.x), tostring(h.y), tostring(h.z))
+        local rb
+        if h then
+            self.btnRespawnClear:setEnabled(idle)
+            rb = self.btnRespawnClear
+        else
+            self.respawnWhy = MW.respawnBlock(d)
+            self.btnRespawnSet:setEnabled(idle and self.respawnWhy == nil)
+            rb = self.btnRespawnSet
+        end
+        local rtext = h and getText("IGUI_MSH_Manager_RespawnHere", tostring(h.x), tostring(h.y), tostring(h.z))
             or getText(rs.elsewhere and "IGUI_MSH_Manager_RespawnElsewhere" or "IGUI_MSH_Manager_RespawnNone")
-        y = self:infoRow(L, "Respawn", text, y, vx, vw)
+        y = self:actionRow(L, "Respawn", rtext, nil, { rb }, y, vx, cw)
+        if self.respawnWhy then y = self:addWrapped(L, getText(self.respawnWhy), 0, y + 2, cw, "textMuted") end
+        y = y + GAP
     end
-
-    -- 狀態：已保護＝打勾＋文字（不用綠色）；其他＝警告圖示＋warning 色；下一步在下方
-    local top, rest = MW.statusCodes(d)
-    local text, nextStep = MW.statusText(top)
-    local ok = top == "PROTECTED"
-    local textDy = math.floor((ch - fh) / 2)
-    self.btnDetails:setTitle(getText(self.expanded and "IGUI_MSH_Manager_HideDetails" or "IGUI_MSH_Manager_Details"))
-    self:place(self.btnDetails, cw - self.btnDetails.width, y)
-    L:add(self:fit(getText("IGUI_MSH_Manager_Label_Status"), vx - GAP), 0, y + textDy, "textMuted")
-    L:add(self:fit(text, cw - vx - self.btnDetails.width - GAP - self.iconW), vx, y + textDy, ok and "text" or "warning",
-        ok and "check" or "warning")
-    y = y + ch + 2
-    if nextStep then y = self:addWrapped(L, nextStep, vx, y, vw, "textMuted") + 2 end
-    if self.expanded then
-        for _, code in ipairs(rest) do
-            local t, n = MW.statusText(code)
-            L:add(self:fit(t, vw - self.iconW), vx, y, "warning", "warning")
-            y = y + fh + 2
-            if n then y = self:addWrapped(L, n, vx, y, vw, "textMuted") + 2 end
-        end
-        if (top == "REPAIR_PAUSED" or top == "QUARANTINED") then
-            y = self:infoRow(L, "Number", tostring(d.claimId), y, vx, vw)
-        end
-        y = self:addWrapped(L, getText("IGUI_MSH_Manager_KnownLimits"), vx, y, vw, "textMuted")
-    end
-    -- 壓到新角色出生點的保護區（伺服器 Claims C.spawnFixable，卡 #254）：提示；重新框選的時限內照常用〔重新框選〕
-    -- （提示也指向它），過了才給〔讓出出生點範圍〕（不限時、只能縮；伺服器 C.redrawTarget 在時限內走一般重畫）
-    local left = self:redrawLeft()
-    if a.spawnFix then
-        y = self:addWrapped(L, getText(left > 0 and "IGUI_MSH_Manager_SpawnWarnRedraw" or "IGUI_MSH_Manager_SpawnWarn"), 0, y, cw,
-            "warning", nil) + GAP
-    end
-    y = y + GAP * 2
-
-    -- 動作：重新框選倒數（固定寬：以 0 取代數字量寬，§10.9）
-    local acts = {}
-    if a.spawnFix and left <= 0 and MSH.CreatePanel then
-        self.btnSpawnFix:setEnabled(idle)
-        acts[#acts + 1] = self.btnSpawnFix
-    end
+    -- 範圍：剩幾次重新框選＋〔重新框選 · 剩 m:ss〕（固定寬：以 0 取代數字量寬，§10.9）＋〔用地契升級〕（背包有比這間高、
+    -- 而且啟用的地契才給，不看重新框選的時限與次數）
+    local gb = {}
     if d.actorRole == "owner" and left > 0 and MSH.CreatePanel then
-        local title = MW.redrawTitle(left, self.redrawsLeft)
+        local title = MW.redrawTitle(left)
         self.btnRedraw:setTitle(title)
         self.btnRedraw:setWidth(measure((string.gsub(title, "%d", "0"))) + 20)
         self.btnRedraw:setEnabled(idle)
         self.redrawShown = math.ceil(left / 1000)
-        acts[#acts + 1] = self.btnRedraw
+        gb[#gb + 1] = self.btnRedraw
     end
-    -- 用地契升級：背包有比這間高、而且啟用的地契才給（不看重新框選的時限與次數）
     if d.actorRole == "owner" and d.lifecycle == LC.ACTIVE and MSH.CreatePanel
         and MSH.CreatePanel.upgradeTier(d.deedTier) ~= nil then
         self.btnUpgrade:setEnabled(idle)
-        acts[#acts + 1] = self.btnUpgrade
+        gb[#gb + 1] = self.btnUpgrade
     end
-    -- 重生點：點在這間給〔清除重生點〕，否則〔設為重生點〕（不能設時停用、底下寫原因）
-    self.respawnWhy = nil
-    if rs and rs.here then
-        self.btnRespawnClear:setEnabled(idle)
-        acts[#acts + 1] = self.btnRespawnClear
-    elseif rs then
-        self.respawnWhy = MW.respawnBlock(d)
-        self.btnRespawnSet:setEnabled(idle and self.respawnWhy == nil)
-        acts[#acts + 1] = self.btnRespawnSet
-    end
-    -- 閒置保險：屋主、伺服器說現在能買（idle.insure）、Economy 客戶端能一次付多期；結果未知時只給〔查詢購買結果〕
-    local insure = ik and d.actorRole == "owner" and type(ik.insure) == "table" and MW.insureApi() and ik.insure or nil
-    if insure then
-        self.btnInsure:setEnabled(idle and MSH.SlotsWindow.canPurchase(self.ins))
-        acts[#acts + 1] = self.btnInsure
-    end
-    if self.ins.order ~= nil and self.ins.claimId == d.claimId then
-        self.btnInsureCheck:setEnabled(self.ins.busy == nil)
-        acts[#acts + 1] = self.btnInsureCheck
-    end
-    if #acts > 0 then
-        y = self:flow(acts, 0, y, cw) + GAP
-        if self.respawnWhy then y = self:addWrapped(L, getText(self.respawnWhy), 0, y, cw, "textMuted") end
-        y = y + GAP * 2
-    end
+    if #gb > 0 then y = self:actionRow(L, "Range", MW.rangeText(left, self.redrawsLeft), nil, gb, y, vx, cw) + GAP end
 
-    -- 危險操作：屋主放棄；成員離開
+    -- 危險操作：分隔線下，標籤在左、按鈕靠右。屋主放棄；成員離開
     local danger = nil
     if a.canRelease then
         danger = self.btnRelease
@@ -1143,10 +1221,18 @@ function W:layoutOverview(d, cw)
         danger = self.btnLeave
     end
     if danger then
-        L:add(self:fit(getText("IGUI_MSH_Manager_Danger"), cw), 0, y, "textMuted")
-        y = y + fh + GAP
+        y = y + GAP
+        L:rule(0, y, cw)
+        y = y + GAP * 2
         danger:setEnabled(idle)
-        self:place(danger, 0, y)
+        local label = getText("IGUI_MSH_Manager_Danger")
+        if measure(label) + GAP + danger.width > cw then   -- 同列放不下：標籤一行、按鈕下一行靠右
+            L:add(self:fit(label, cw), 0, y, "textMuted")
+            y = y + fh + 4
+        else
+            L:add(label, 0, y + textDy, "textMuted")
+        end
+        self:place(danger, cw - danger.width, y)
         y = y + ch
     end
     return y
