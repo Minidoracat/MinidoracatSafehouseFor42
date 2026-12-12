@@ -31,13 +31,41 @@ MSH.AdminPanel = AP
 local K = MSH.SlotsWindow.kit
 local Settings = MSH.Settings
 
-AP.TABS = { "rules", "deeds", "exclusions", "players", "foreign", "paid" }
+-- 伺服器健檢在自己的〔狀態〕頁（設計稿 admin-v1，2026-12-12）：健檢按鈕立刻生效，和要〔套用變更〕的規則分開
+AP.TABS = { "status", "rules", "deeds", "exclusions", "players", "foreign", "paid" }
+-- 有〔套用變更〕的頁：有未套用的變更時分頁標籤加 TabDirty（狀態頁健檢擋住時加 TabWarn）
+AP.APPLY = { rules = true, deeds = true, exclusions = true, paid = true }
 AP.QUERY_DEBOUNCE_MS = 650   -- Economy QUERY_DEBOUNCE_MS
 AP.GAP_MS = 650              -- 兩次 adminPlayers 至少隔這麼久（伺服器 cooldownMs = 500）
 AP.FILTERS = { "all", "owners", "overrides" }
-AP.RULE_KEYS = { "CreateMode", "FreeMaxArea", "FreeMaxSide", "ClaimGap", "FactionClaimGap", "MaxShares",
-    "AllowFactionShare", "LapseKeepDays", "IdleDays", "IdleBuyDays", "IdleInsure", "RedrawMinutes", "RedrawLimit", "MaxPieces" }
-AP.RANGE_KEYS = { "RangesFaction", "RangesOthers" }
+-- 規則頁的表單卡（設計稿 admin-v1）：標題、欄位、排在哪一欄（固定，打字時多出警告行卡片也不換欄）。
+-- 地面顯示範圍：玩家看得到哪些別人的安全屋（使用者 2026-10-12：預設自己的與同陣營的；Ranges.lua）。
+-- 物品搜尋（使用者 2026-10-20）：關閉／只指引／可以遠距拿。殭屍（兩個都預設關）：範圍內不生成（2026-11-22）、
+-- 有人在家時清掉範圍內的（2026-11-23）
+AP.RULE_CARDS = {
+    { id = "area", col = 1, head = "IGUI_MSH_Admin_CardArea", keys = { "CreateMode", "FreeMaxArea", "FreeMaxSide", "ClaimGap",
+        "FactionClaimGap", "RedrawMinutes", "RedrawLimit", "MaxPieces" } },
+    { id = "share", col = 2, head = "IGUI_MSH_Admin_CardShare", keys = { "MaxShares", "AllowFactionShare", "LapseKeepDays" } },
+    { id = "idle", col = 2, head = "IGUI_MSH_Admin_CardIdle", keys = { "IdleDays", "IdleBuyDays", "IdleInsure" } },
+    { id = "ranges", col = 2, head = "IGUI_MSH_Admin_RangesHead", keys = { "RangesFaction", "RangesOthers" } },
+    { id = "storage", col = 1, head = "IGUI_MSH_Admin_StorageHead", keys = { "StorageMode", "StorageReach" } },
+    { id = "zombies", col = 2, head = "IGUI_MSH_Admin_ZombiesHead", keys = { "NoZombieSpawn", "ClearZombiesAtHome",
+        "ClearZombiesAfterHours" } },
+}
+AP.RULE_KEYS = {}
+for _, c in ipairs(AP.RULE_CARDS) do
+    for _, k in ipairs(c.keys) do AP.RULE_KEYS[#AP.RULE_KEYS + 1] = k end
+end
+-- 寫在那一列底下的說明：調高每間塊數有代價（使用者 2026-10-12：「寫清楚注意事項」）；物品搜尋、殭屍的說明就是沙盒 tooltip。
+-- 不只放滑鼠提示
+AP.RULE_HELP = { MaxPieces = { "piecesHelp", "Sandbox_MinidoracatSafehouse_MaxPieces_tooltip" },
+    RangesOthers = { "rangesHelp", "IGUI_MSH_Admin_RangesHelp" },
+    StorageReach = { "storageHelp", "Sandbox_MinidoracatSafehouse_StorageMode_tooltip" },
+    NoZombieSpawn = { "zombiesHelp", "Sandbox_MinidoracatSafehouse_NoZombieSpawn_tooltip" },
+    ClearZombiesAfterHours = { "zombiesHomeHelp", "Sandbox_MinidoracatSafehouse_ClearZombiesAtHome_tooltip" } }
+-- 改了就重排整頁：面積旁的「（24 × 24）」與外框警告跟著字變；物品搜尋方式、在家清除開關決定下一列反灰
+AP.RULE_RELAYOUT = { FreeMaxArea = true, FreeMaxSide = true, StorageMode = true, ClearZombiesAtHome = true }
+AP.CARD_CTRL_W = 160   -- 一欄要放得下最長的選項名＋這麼寬的控制項（數字框＋「（約 150 × 150）」）才分兩欄
 AP.CRAFT_LEVELS = { [2] = "Easy", [3] = "Standard", [4] = "Strict" }
 -- Economy 方案 12 欄（entitlements-api.md；ECEntitlementPlans.lua:3-61）與付費頁可改欄位的範圍。每人買斷／租用上限不在這裡：
 -- 改在地契頁逐級設（沙盒 Tier<N>BuySlots／RentSlots，使用者 2026-10-15），方案的上限由伺服器固定拉到天花板
@@ -307,11 +335,16 @@ function AP.build(UI)
     local theme = MSH.Client.theme(UI)
     local P = { UI = UI, theme = theme, pages = {}, pager = AP.pager(), current = "rules", tips = {} }
     local items = {}
-    for i, id in ipairs(AP.TABS) do items[i] = { id = id, label = getText("IGUI_MSH_Admin_Tab_" .. id) } end
-    -- 不給寬度：框架照字寬排出整列（Tabs 不縮字，放不下就畫出框外），面板至少這麼寬（西語六頁實測右緣 752，預設面板的分頁列只有 756，2026-10-23）
+    for i, id in ipairs(AP.TABS) do
+        items[i] = { id = id, label = AP.tabLabel(id, id == "status" and "IGUI_MSH_Admin_TabWarn"
+            or (AP.APPLY[id] and "IGUI_MSH_Admin_TabDirty" or nil)) }
+    end
+    -- 不給寬度：框架照字寬排出整列（Tabs 不縮字，放不下就畫出框外），面板至少這麼寬（西語六頁實測右緣 752，預設面板的分頁列只有 756，2026-10-23）。
+    -- 先用每頁最寬的標籤（帶記號）量，之後加上記號不會超出面板，再換回不帶記號的
     P.tabs = UI.Tabs.new({ items = items, selected = "rules", theme = theme,
         target = P, onSelect = function(target, id) AP.select(target, id) end })
     local x, y, W, H = K.center(math.max(AP.panelWidth(), P.tabs:getWidth() + 2 * K.PAD), AP.PANEL_H)
+    for _, id in ipairs(AP.TABS) do P.tabs:setItemLabel(id, AP.tabLabel(id, nil)) end
     -- 可拉右下角改大小（使用者 2026-10-11）：寬不小於開窗時的寬（地契表格、分頁列要這麼寬），高到 AP.MIN_H
     P.win = UI.Window.new(MSH.Client.windowOpts(UI, { x = x, y = y, width = W, height = H,
         title = getText("IGUI_MSH_Admin_Title"), theme = theme, resizable = true, minWidth = W, minHeight = AP.MIN_H,
@@ -327,7 +360,8 @@ function AP.build(UI)
     for _, id in ipairs(AP.TABS) do
         local sp = UI.ScrollPanel.new({ x = 0, y = bodyY, width = W, height = H - bodyY - barH, theme = theme })
         P.win:addChild(sp)
-        P.pages[id] = { id = id, sp = sp, flow = K.flow(sp, UI, theme), fields = {}, errors = {}, version = 0 }
+        P.pages[id] = { id = id, sp = sp, flow = K.flow(sp, UI, theme, id == "rules"), fields = {}, errors = {}, version = 0,
+            pending = 0 }
     end
     P.bar = ISPanel:new(0, H - barH, W, barH)
     P.bar:initialise()
@@ -384,7 +418,7 @@ function AP.reload(P)
     AP.loadZones(P)
     MSH.Client.send("adminMigration", {}, function(res)
         P.migration = res.ok and res.migration or nil
-        AP.layoutPage(P, "rules")
+        AP.layoutPage(P, "status")
     end)
     AP.loadForeign(P)
     AP.loadSpawns(P)
@@ -395,7 +429,7 @@ function AP.loadClaims(P)
     MSH.Client.send("adminClaims", {}, function(res)
         P.claims = res.ok and res.claims or nil
         P.crash = res.ok and res.crash or nil
-        AP.layoutPage(P, "rules")
+        AP.layoutPage(P, "status")
     end)
 end
 
@@ -526,8 +560,10 @@ function AP.layoutPage(P, id)
     elseif P.values == nil then
         F:text("load", P.loadError and AP.codeText(P.loadError) or getText("IGUI_MSH_Admin_Loading"),
             P.loadError and "errorText" or "textMuted")
-    elseif id == "rules" then
+    elseif id == "status" then
         AP.layoutStatus(P, pg)
+    elseif id == "rules" then
+        AP.layoutHealthLine(P, pg)
         AP.layoutRules(P, pg)
     elseif id == "deeds" then
         AP.layoutDeeds(P, pg)
@@ -535,7 +571,68 @@ function AP.layoutPage(P, id)
         AP.layoutExclusions(P, pg)
     end
     F:finish()
+    -- 欄位改回伺服器值、套用、增減等級都會重排：下一個 tick 重算未套用的數量（AP.updatePending）
+    if AP.APPLY[id] then P.dirty = true end
     if id == P.current then AP.layoutBar(P) end
+end
+
+-- 分頁標籤；mark＝TabDirty／TabWarn（"%1 ·"／"%1 (!)"），nil＝不加記號
+function AP.tabLabel(id, mark)
+    local label = getText("IGUI_MSH_Admin_Tab_" .. id)
+    return mark ~= nil and getText(mark, label) or label
+end
+
+-- 開窗後換分頁標籤：沒給寬度的框架 Tabs 換字會縮回字寬（Controls.lua layoutTabs），補回整列寬；AP.build 量寬時已含記號，不超出面板
+function AP.markTab(P, id, mark)
+    P.tabs:setItemLabel(id, AP.tabLabel(id, mark))
+    P.tabs:setWidth(P.win.width - 2 * K.PAD)
+end
+
+-- 這一頁還沒套用的變更（changes, 數量）：〔套用變更〕送的與分頁記號、底列計數算的是同一批——這一輪排到、看得見的欄位
+-- （反灰的照樣收，open-issues「反灰欄位」）
+function AP.pending(P, pg)
+    local current, base = {}, {}
+    for key, f in pairs(pg.fields) do
+        if f.gen == pg.flow.gen and (f.el == nil or f.el:isVisible()) then
+            current[key], base[key] = AP.fieldValue(f), AP.baseValue(P, f)
+        end
+    end
+    return AP.changedKeys(current, base)
+end
+
+-- 付費頁還沒套用的欄位數：共用欄位、幣別（一組 chip 算一項）、自動續租、各級價格；填錯的也算
+function AP.pendingPlans(P, pg)
+    if P.plans == nil or P.plans.economy ~= "READY" or pg.plan == nil then return 0 end
+    local shared, prices, _, n = AP.gatherPlans(P, pg)
+    for _ in pairs(shared) do n = n + 1 end
+    if shared.permanentCurrency ~= nil and shared.rentalCurrency ~= nil then n = n - 1 end
+    for _, t in ipairs(P.plans.tiers or {}) do
+        local plan = type(t.plan) == "table" and t.plan or {}
+        local insure = type(t.insure) == "table" and type(t.insure.plan) == "table" and t.insure.plan or {}
+        for f, v in pairs(prices[t.tier] or {}) do
+            if v ~= (f == "insurePrice" and insure.rentalPrice or plan[f]) then n = n + 1 end
+        end
+    end
+    return n
+end
+
+-- 欄位改了只設 P.dirty，AP.onTick 見旗標才重算一次（不在每次按鍵重算）：數量變了才換分頁標籤、重排底列
+function AP.updatePending(P)
+    P.dirty = nil
+    for id in pairs(AP.APPLY) do
+        local pg, n = P.pages[id], nil
+        if id == "paid" then
+            n = AP.pendingPlans(P, pg)
+        else
+            local _, k = AP.pending(P, pg)
+            n = k
+        end
+        if n ~= pg.pending then
+            pg.pending = n
+            AP.markTab(P, id, n > 0 and "IGUI_MSH_Admin_TabDirty" or nil)
+            if id == P.current then AP.layoutBar(P) end
+        end
+    end
 end
 
 function AP.say(P, text, token)
@@ -548,12 +645,14 @@ function AP.layoutBar(P)
     local F = P.barFlow
     F:begin(P.bar:getWidth())
     local ctrls = {}
-    if P.current ~= "players" and P.current ~= "foreign" then
+    if AP.APPLY[P.current] then
         local apply = F:button("apply", getText("IGUI_MSH_Admin_Apply"), P, AP.onApply, "primary")
         apply:setEnabled(P.busy == nil and (P.current ~= "paid" or (P.plans ~= nil and P.plans.economy == "READY")))
         ctrls[1] = apply
     end
     ctrls[#ctrls + 1] = F:button("reload", getText("IGUI_MSH_Admin_Reload"), P, AP.onReload)
+    local n = P.pages[P.current].pending
+    if n > 0 then ctrls[#ctrls + 1] = F:label("pending", getText("IGUI_MSH_Admin_Pending", n), "warning", nil) end
     F:row(ctrls)
     if P.busy then
         F:text("msg", P.message or getText("IGUI_MSH_Admin_Busy"), P.message and P.messageToken or "textMuted")
@@ -627,7 +726,10 @@ function AP.numField(P, pg, key, width, onEdit)
     local UI, theme = P.UI, P.theme
     f.el = pg.flow:get("f:" .. key, function()
         local tf = UI.TextField.new({ x = 0, y = 0, width = width or 70, theme = theme,
-            onChange = function() if onEdit then onEdit(P, pg) end end })
+            onChange = function()
+                P.dirty = true
+                if onEdit then onEdit(P, pg) end
+            end })
         tf:setTooltip(getText("Sandbox_MinidoracatSafehouse_" .. key .. "_tooltip"))
         return tf
     end)
@@ -640,6 +742,7 @@ end
 function AP.boolField(P, pg, key, label, onEdit)
     local f = field(pg, key, "bool")
     f.el = pg.flow:checkbox("f:" .. key, label or "", P, function()
+        P.dirty = true
         if onEdit then onEdit(P, pg) end
     end)
     if f.el.setTooltip then f.el:setTooltip(getText("Sandbox_MinidoracatSafehouse_" .. key .. "_tooltip")) end
@@ -663,7 +766,7 @@ end
 
 function AP.onEnumChip(P, b)
     local f = b.field
-    f.value = b.internal
+    f.value, P.dirty = b.internal, true
     for _, c in ipairs(f.chips) do c:setActive(c.internal == f.value) end
     if b.onEdit then b.onEdit(P, b.page) end
 end
@@ -686,7 +789,7 @@ end
 
 function AP.onListChip(P, b)
     local f = b.field
-    f.set[b.internal] = not f.set[b.internal] or nil
+    f.set[b.internal], P.dirty = not f.set[b.internal] or nil, true
     b:setActive(f.set[b.internal] == true)
 end
 
@@ -734,64 +837,65 @@ end
 
 -- ===== 規則頁 =====
 
+-- 規則頁頂只留一行健檢結果與〔查看狀態〕（設計稿 admin-v1）：表格與立刻生效的按鈕在狀態頁
+function AP.layoutHealthLine(P, pg)
+    local h = P.options and P.options.health or {}
+    local F = pg.flow
+    local line = F:label("health", getText(h.blocked and "IGUI_MSH_Admin_HealthLineBlocked" or "IGUI_MSH_Admin_Healthy"),
+        h.blocked and "warning" or "textMuted", nil)
+    F:row({ line, F:button("viewStatus", getText("IGUI_MSH_Admin_ViewStatus"), P, AP.onViewStatus, nil) })
+end
+
+function AP.onViewStatus(P) AP.select(P, "status") end
+
+-- 卡片兩欄（欄寬不夠退單欄，照 AP.RULE_CARDS 的順序往下排）：分欄時直接設 flow 的左右縮排（K.flow 的 x、r）
 function AP.layoutRules(P, pg)
     local F = pg.flow
-    F.y = F.y + K.GAP
-    F:text("h:rules", getText("IGUI_MSH_Admin_RulesHead"), "text", UIFont.Medium)
-    local lw = AP.labelWidth(AP.RULE_KEYS)
-    for _, key in ipairs(AP.RULE_KEYS) do
-        local o = Settings.BY_KEY[key]
-        local ctrls
-        if key == "CreateMode" then
-            ctrls = AP.enumField(P, pg, key, { getText("Sandbox_MinidoracatSafehouse_CreateMode_option1"),
-                getText("Sandbox_MinidoracatSafehouse_CreateMode_option2") })
-        elseif o.type == "bool" then
-            ctrls = { AP.boolField(P, pg, key) }
-        elseif key == "FreeMaxArea" then
-            ctrls = { AP.numField(P, pg, key, AP.fieldW(key, 70), AP.onRelayout), AP.areaEqLabel(pg, key) }
-        elseif key == "FreeMaxSide" then
-            ctrls = { AP.numField(P, pg, key, AP.fieldW(key, 70), AP.onRelayout) }
-        else
-            ctrls = { AP.numField(P, pg, key, AP.fieldW(key, 70)) }
+    local colW = math.floor((F.width - 3 * K.PAD) / 2)
+    local lws, need = {}, 0
+    for i, c in ipairs(AP.RULE_CARDS) do
+        lws[i] = AP.labelWidth(c.keys)
+        need = math.max(need, lws[i])
+    end
+    local two = colW - 2 * K.PAD >= need + AP.CARD_CTRL_W
+    local ys = { F.y, F.y }
+    for i, c in ipairs(AP.RULE_CARDS) do
+        local col = two and c.col or 1
+        if two then F.x, F.r, F.y = (col - 1) * (colW + K.PAD), (2 - col) * (colW + K.PAD), ys[col] end
+        F:card()
+        F:text("h:" .. c.id, getText(c.head), "text", UIFont.Medium)
+        for _, key in ipairs(c.keys) do AP.ruleRow(P, pg, key, lws[i]) end
+        F:cardEnd()
+        ys[col] = F.y
+    end
+    F.x, F.r, F.y = 0, 0, math.max(ys[1], ys[2])
+end
+
+-- 規則頁一列。遠距拿取格數（使用者 2026-10-21）只在選「可以遠距拿」時能改；在家清除的屋齡門檻（2026-11-25）開關沒勾時反灰
+-- （同地契掉落欄）
+function AP.ruleRow(P, pg, key, lw)
+    local o = Settings.BY_KEY[key]
+    local onEdit = AP.RULE_RELAYOUT[key] and AP.onRelayout or nil
+    local ctrls
+    if o.type == "enum" then
+        local labels = {}
+        for i = 1, o.values do labels[i] = getText("Sandbox_MinidoracatSafehouse_" .. key .. "_option" .. i) end
+        ctrls = AP.enumField(P, pg, key, labels, onEdit)
+    elseif o.type == "bool" then
+        ctrls = { AP.boolField(P, pg, key, nil, onEdit) }
+    else
+        ctrls = { AP.numField(P, pg, key, AP.fieldW(key, 70), onEdit) }
+        if key == "FreeMaxArea" then ctrls[2] = AP.areaEqLabel(pg, key) end
+        if key == "StorageReach" then
+            ctrls[1]:setEnabled(pg.fields.StorageMode.value == Settings.STORAGE.REMOTE)
+        elseif key == "ClearZombiesAfterHours" then
+            ctrls[1]:setEnabled(pg.fields.ClearZombiesAtHome.el:getChecked())
         end
-        AP.formRow(pg, key, lw, ctrls)
-        if key == "FreeMaxSide" and AP.bigSideWarn(P, pg, key) then AP.bigSideHelp(P, pg) end
     end
-    -- 每間最多塊數調高有代價（使用者 2026-10-12：「寫清楚注意事項」）：注意事項直接寫在最後一列底下，不只放滑鼠提示
-    F:text("piecesHelp", getText("Sandbox_MinidoracatSafehouse_MaxPieces_tooltip"), "textMuted")
-    -- 地面顯示範圍：玩家看得到哪些別人的安全屋（使用者 2026-10-12：預設自己的與同陣營的；Ranges.lua）
-    F.y = F.y + K.GAP
-    F:text("h:ranges", getText("IGUI_MSH_Admin_RangesHead"), "text", UIFont.Medium)
-    local rw = AP.labelWidth(AP.RANGE_KEYS)
-    for _, key in ipairs(AP.RANGE_KEYS) do AP.formRow(pg, key, rw, { AP.boolField(P, pg, key) }) end
-    F:text("rangesHelp", getText("IGUI_MSH_Admin_RangesHelp"), "textMuted")
-    -- 物品搜尋（使用者 2026-10-20）：關閉／只指引／可以遠距拿；說明就是沙盒選項的 tooltip，直接寫在底下。
-    -- 遠距拿取可以站在安全屋外幾格內（使用者 2026-10-21，預設 0）：只在選「可以遠距拿」時能改，換 chip 就重排（同地契掉落欄）
-    F.y = F.y + K.GAP
-    F:text("h:storage", getText("IGUI_MSH_Admin_StorageHead"), "text", UIFont.Medium)
-    local labels = {}
-    for i = 1, Settings.BY_KEY.StorageMode.values do
-        labels[i] = getText("Sandbox_MinidoracatSafehouse_StorageMode_option" .. i)
-    end
-    local sw = AP.labelWidth({ "StorageMode", "StorageReach" })
-    AP.formRow(pg, "StorageMode", sw, AP.enumField(P, pg, "StorageMode", labels, AP.onRelayout))
-    local reach = AP.numField(P, pg, "StorageReach", AP.fieldW("StorageReach", 70))
-    reach:setEnabled(pg.fields.StorageMode.value == Settings.STORAGE.REMOTE)
-    AP.formRow(pg, "StorageReach", sw, { reach })
-    F:text("storageHelp", getText("Sandbox_MinidoracatSafehouse_StorageMode_tooltip"), "textMuted")
-    -- 殭屍（兩個都預設關）：範圍內不生成（2026-11-22）、有人在家時清掉範圍內的（2026-11-23）；會連管理員與其他 MOD 生成的一起刪，
-    -- 說明直接寫在各自底下。在家清除的屋齡門檻（2026-11-25）緊接在開關下一列，開關沒勾時反灰，切換就重排（同 DeedLoot）
-    F.y = F.y + K.GAP
-    F:text("h:zombies", getText("IGUI_MSH_Admin_ZombiesHead"), "text", UIFont.Medium)
-    local zw = AP.labelWidth({ "NoZombieSpawn", "ClearZombiesAtHome", "ClearZombiesAfterHours" })
-    AP.formRow(pg, "NoZombieSpawn", zw, { AP.boolField(P, pg, "NoZombieSpawn") })
-    F:text("zombiesHelp", getText("Sandbox_MinidoracatSafehouse_NoZombieSpawn_tooltip"), "textMuted")
-    local home = AP.boolField(P, pg, "ClearZombiesAtHome", nil, AP.onRelayout)
-    AP.formRow(pg, "ClearZombiesAtHome", zw, { home })
-    local hours = AP.numField(P, pg, "ClearZombiesAfterHours", AP.fieldW("ClearZombiesAfterHours", 70))
-    hours:setEnabled(home:getChecked())
-    AP.formRow(pg, "ClearZombiesAfterHours", zw, { hours })
-    F:text("zombiesHomeHelp", getText("Sandbox_MinidoracatSafehouse_ClearZombiesAtHome_tooltip"), "textMuted")
+    AP.formRow(pg, key, lw, ctrls)
+    if key == "FreeMaxSide" and AP.bigSideWarn(P, pg, key) then AP.bigSideHelp(P, pg) end
+    local help = AP.RULE_HELP[key]
+    if help ~= nil then pg.flow:text(help[1], getText(help[2]), "textMuted") end
 end
 
 -- 伺服器狀態（health detail）、遷移狀態、targeted recovery。不符的伺服器設定排成「設定｜目前值｜建議值｜原因」表，必要與建議
@@ -800,6 +904,7 @@ end
 function AP.layoutStatus(P, pg)
     local F = pg.flow
     local h = P.options and P.options.health or {}
+    AP.markTab(P, "status", h.blocked and "IGUI_MSH_Admin_TabWarn" or nil)
     local need, needNotes = AP.settingRows(h.blockers, h, "Need_")
     local suggest, suggestNotes = AP.settingRows(h.warnings, h, "Suggest_")
     local cols = AP.settingCols(need, suggest)
@@ -983,7 +1088,7 @@ function AP.onFix(P, button)
             for _, c in ipairs(cmds) do SendCommandToServer(c) end
             P.fixBusy, P.fixDue, P.fixKeys = true, getTimestampMs() + AP.FIX_WAIT_MS, keys
             AP.say(P, getText("IGUI_MSH_Admin_FixSent"), "textMuted")
-            AP.layoutPage(P, "rules")
+            AP.layoutPage(P, "status")
         end }))
 end
 
@@ -995,7 +1100,8 @@ function AP.checkFix(P)
         if res.ok then P.options = res end
         local done = res.ok and #AP.fixCommands(res.health, keys) == 0
         AP.say(P, getText(done and "IGUI_MSH_Admin_FixDone" or "IGUI_MSH_Admin_FixLater"), done and "text" or "warning")
-        AP.layoutPage(P, "rules")
+        AP.layoutPage(P, "status")
+        AP.layoutPage(P, "rules")   -- 頂端那一行健檢結果
     end)
 end
 
@@ -1638,13 +1744,7 @@ function AP.onApply(P)
     if P.current == "paid" then return AP.applyPlans(P) end
     local pg = P.pages[P.current]
     if P.values == nil then return end
-    local current, base = {}, {}
-    for key, f in pairs(pg.fields) do
-        if f.gen == pg.flow.gen and (f.el == nil or f.el:isVisible()) then
-            current[key], base[key] = AP.fieldValue(f), AP.baseValue(P, f)
-        end
-    end
-    local changes, n = AP.changedKeys(current, base)
+    local changes, n = AP.pending(P, pg)
     if n == 0 then return AP.say(P, getText("IGUI_MSH_Admin_NoChanges"), "textMuted") end
     local errs, bad = AP.localErrors(changes, P.values)
     if bad > 0 then return AP.showErrors(P, pg, errs) end
@@ -1807,6 +1907,7 @@ function AP.onTick()
         P.fixDue = nil
         AP.checkFix(P)
     end
+    if P ~= nil and P.dirty and AP.visible(P) then AP.updatePending(P) end
     if not AP.visible(P) or P.current ~= "players" then return end
     local args, key = AP.pagerPump(P.pager, getTimestampMs())
     if args == nil then return end
@@ -1823,7 +1924,9 @@ function AP.planLabel(f) return getText("IGUI_MSH_Admin_Plan_" .. f) end
 
 function AP.planField(P, pg, key, value, width, enabled)
     local UI, theme = P.UI, P.theme
-    local tf = pg.flow:get("pl:" .. key, function() return UI.TextField.new({ x = 0, y = 0, width = width, theme = theme }) end)
+    local tf = pg.flow:get("pl:" .. key, function()
+        return UI.TextField.new({ x = 0, y = 0, width = width, theme = theme, onChange = function() P.dirty = true end })
+    end)
     if tf.width ~= width then tf:setWidth(width) end
     local st = pg.plan
     if st.at[key] ~= pg.version then
@@ -1934,7 +2037,7 @@ function AP.onCurrency(P, b)
 end
 
 function AP.onPlanAuto(P, checked)
-    P.pages.paid.plan.autoRenew = checked
+    P.pages.paid.plan.autoRenew, P.dirty = checked, true
 end
 
 -- 讀出付費頁的輸入：shared（改過的共用欄位）、prices[tier]、errors；共用欄位以第一級的方案當顯示值

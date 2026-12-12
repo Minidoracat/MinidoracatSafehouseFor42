@@ -1,7 +1,7 @@
 -- MinidoracatSafehouse/SlotsWindow.lua：安全屋名額視窗（計畫 §10.7、§1.3）＋本 MOD 兩個視窗共用的小工具（kit：
 --   文字標籤、以 key 重用元件的流式排版、框架不合時的最小直角 fallback；AdminPanel 也用）。
--- 摘要（免費位、各級名額、價格、販售開關）由伺服器 `slots` 一次回傳；Economy 客戶端 API 只對玩家展開的那一級
---   做 requestState／報價／付款／查單／自動續租（一次一個產品，§10.7）。
+-- 摘要（免費位、各級名額、價格、販售開關）由伺服器 `slots` 一次回傳；Economy 客戶端 API 對有租約的級逐級
+--   requestState、對玩家按的那一級報價／付款／查單／自動續租（一次一個產品，§10.7）。
 -- 付款照 VehicleManager BillingWindow（MinidoracatVehicleManager_BillingWindow.lua：onPay :1054、onQuote :1078、
 --   purchase :1091、onPurchase :1121、onCheckOrder :1136、onOrder :1151）：確認頁金額＝伺服器摘要的價格；報價金額、幣別
 --   一致才以同一張 quoteId 付款，不同就不付、重抓摘要並說明；付款逾時＝結果未知，不重送、不換報價，只「查詢購買結果」
@@ -56,17 +56,79 @@ function K.wrap(UI, text, maxW, font)
     return { text }
 end
 
--- 以 key 重用元件的排版：每次 layout 從頭排，用到的顯示、這輪沒用到的藏起來（資料變了才排，不是每幀）
+-- 卡片底與分隔線：一個 flow 只有一個、建 flow 時最先加進 parent，所以永遠畫在內容後面（之後才建的卡不會蓋住按鈕）。
+-- 排版時記下各塊的位置與顏色（rects 每塊 5 格：x、y、寬、高、色），render 照畫、不配置
+function K.newBackdrop(theme)
+    if K.Backdrop == nil then
+        K.Backdrop = ISUIElement:derive("MinidoracatSafehouseBackdrop")
+        function K.Backdrop:render()
+            local r = self.rects
+            for i = 0, self.n - 1 do
+                local o = i * 5
+                self.theme:fill(self, r[o + 1], r[o + 2], r[o + 3], r[o + 4], r[o + 5])
+            end
+        end
+    end
+    local b = K.Backdrop:new(0, 0, 1, 1)
+    b:initialise()
+    b.theme, b.rects, b.n = theme, {}, 0
+    return b
+end
+
+-- 以 key 重用元件的排版：每次 layout 從頭排，用到的顯示、這輪沒用到的藏起來（資料變了才排，不是每幀）。
+-- x、r＝目前內容區左、右各多縮排多少（卡片裡各加 K.PAD；分欄時呼叫端直接設），文字與列都排在 x＋K.PAD 到 width－r－K.PAD 之間。
+-- cards＝會用 Flow:card／Flow:rule（建 flow 時就要放好底板，見 K.newBackdrop）
 local Flow = K.Flow or {}
 K.Flow = Flow
 Flow.__index = Flow
 
-function K.flow(parent, UI, theme)
-    return setmetatable({ parent = parent, UI = UI, theme = theme, pool = {}, seen = {}, gen = 0, y = 0, width = 0 }, Flow)
+function K.flow(parent, UI, theme, ...)
+    local cards = ...   -- 選用參數用 ... 接（Kahlua 不補 nil）
+    local F = setmetatable({ parent = parent, UI = UI, theme = theme, pool = {}, seen = {}, gen = 0, y = 0, width = 0, x = 0,
+        r = 0 }, Flow)
+    if cards then
+        F.backdrop = K.newBackdrop(theme)
+        parent:addChild(F.backdrop)
+    end
+    return F
 end
 
 function Flow:begin(width)
-    self.gen, self.y, self.width = self.gen + 1, K.PAD, width
+    self.gen, self.y, self.width, self.x, self.r = self.gen + 1, K.PAD, width, 0, 0
+    local b = self.backdrop
+    if b then
+        b.n = 0
+        b:setHeight(1)   -- 底板高也算進捲動內容高（ScrollPanel 量可見子元件下緣），每輪照這輪的塊重長
+    end
+end
+
+-- 底板記一塊（token 是色票名；舊框架沒有的色票由呼叫端給退值）
+function Flow:rect(x, y, w, h, color)
+    local b = self.backdrop
+    local o = b.n * 5
+    local r = b.rects
+    r[o + 1], r[o + 2], r[o + 3], r[o + 4], r[o + 5] = x, y, w, h, color
+    b.n = b.n + 1
+    if y + h > b.height then b:setHeight(y + h) end
+end
+
+-- 卡片：之後排的內容縮排進卡裡，到 Flow:cardEnd() 為止（不巢狀）。底色 card 是框架 rev 22 的色票，舊框架退回 well
+function Flow:card()
+    self.cardY, self.x, self.r, self.y = self.y, self.x + K.PAD, self.r + K.PAD, self.y + K.PAD
+end
+
+function Flow:cardEnd()
+    local colors = self.theme.colors
+    local h = self.y - self.cardY + K.PAD - K.GAP
+    self:rect(self.x, self.cardY, self.width - self.x - self.r, h, colors.card or colors.well)
+    self.x, self.r, self.y = self.x - K.PAD, self.r - K.PAD, self.cardY + h + K.GAP
+end
+
+-- 1 px 分隔線（內容區寬）
+function Flow:rule()
+    local x = self.x + K.PAD
+    self:rect(x, self.y, self.width - self.r - K.PAD - x, 1, self.theme.colors.border)
+    self.y = self.y + 1 + K.GAP
 end
 
 function Flow:get(key, make)
@@ -85,6 +147,7 @@ function Flow:finish()
     for key, el in pairs(self.pool) do
         if self.seen[key] ~= self.gen then el:setVisible(false) end
     end
+    if self.backdrop then self.backdrop:setWidth(self.width) end
 end
 
 function Flow:label(key, text, token, font)
@@ -100,20 +163,23 @@ end
 -- 一段文字（換行）放在目前位置，往下推
 function Flow:text(key, text, token, font)
     font = font or UIFont.Small
-    for i, line in ipairs(K.wrap(self.UI, text, self.width - 2 * K.PAD, font)) do
+    local x = self.x + K.PAD
+    for i, line in ipairs(K.wrap(self.UI, text, self.width - self.r - K.PAD - x, font)) do
         local l = self:label(key .. "#" .. i, line, token, font)
-        l:setX(K.PAD)
+        l:setX(x)
         l:setY(self.y)
         self.y = self.y + l.height + 2
     end
     self.y = self.y + K.GAP - 2
 end
 
--- 一列元件由左至右，放不下換行；列內垂直置中
-function Flow:row(ctrls, x0)
-    x0 = x0 or K.PAD
+-- 一列元件由左至右，放不下換行；列內垂直置中。trail＝最後幾個元件靠右（和前面的排在同一行時才搬）
+-- x0、trail 都選填，用 ... 接（Kahlua 不補 nil，家族 pitfalls.md「選用參數用 ... 接」）
+function Flow:row(ctrls, ...)
+    local x0, trail = ...
+    x0 = x0 or self.x + K.PAD
     local x, rowY, rowH, line = x0, self.y, 0, {}
-    local right = self.width - K.PAD
+    local right = self.width - self.r - K.PAD
     for _, c in ipairs(ctrls) do
         if x > x0 and x + c.width > right then
             for _, d in ipairs(line) do d:setY(rowY + math.floor((rowH - d.height) / 2)) end
@@ -125,13 +191,20 @@ function Flow:row(ctrls, x0)
         rowH = math.max(rowH, c.height)
     end
     for _, d in ipairs(line) do d:setY(rowY + math.floor((rowH - d.height) / 2)) end
+    local last = line[#line]
+    if trail and #line >= trail and last.x + last.width < right then
+        local shift = right - last.x - last.width
+        for i = #line - trail + 1, #line do line[i]:setX(line[i].x + shift) end
+    end
     self.y = rowY + rowH + K.GAP
 end
 
-function Flow:button(key, title, target, onClick, style)
-    local UI, theme = self.UI, self.theme
+-- icon＝框架 Icons 的 key（只放圖示時 title 給 ""，tooltip 由呼叫端設）
+function Flow:button(key, title, target, onClick, style, ...)
+    local UI, theme, icon = self.UI, self.theme, ...
     local b = self:get(key, function()
-        return UI.Button.new({ x = 0, y = 0, title = title, style = style, theme = theme, target = target, onClick = onClick })
+        return UI.Button.new({ x = 0, y = 0, title = title, style = style, theme = theme, target = target, onClick = onClick,
+            icon = icon })
     end)
     b:setTitle(title)
     b:fitWidth()
@@ -288,7 +361,7 @@ function SW.open(opts)
         w = SW.build(UI)
         SW.instance = w
     end
-    if opts.tier ~= nil then w.expanded = opts.tier end
+    if opts.tier ~= nil then w.focusTier = opts.tier end
     w.win:setVisible(true)
     w.win:bringToTop()
     SW.listen()
@@ -304,9 +377,10 @@ function SW.build(UI)
     w.win = UI.Window.new(MSH.Client.windowOpts(UI, { x = x, y = y, width = W, height = H,
         title = getText("IGUI_MSH_Slots_Title"), theme = theme }))
     local top = w.win:contentTop()
+    w.top, w.stateError, w.stateQueue = top, {}, {}
     w.body = UI.ScrollPanel.new({ x = 0, y = top, width = W, height = H - top, theme = theme })
     w.win:addChild(w.body)
-    w.flow = K.flow(w.body, UI, theme)
+    w.flow = K.flow(w.body, UI, theme, true)
     w.win:addToUIManager()
     return w
 end
@@ -547,16 +621,42 @@ function SW.product(tier) return "tier" .. tostring(tier) end
 
 function SW.ready(w) return SW.blocker(w.slots, SW.api() ~= nil) == nil end
 
--- 只讀展開的那一級（Economy 每條指令一次一筆、間隔 650 ms，§10.7）
+-- 有租約的級（列出來而且 rent.have > 0）自動讀 Economy 狀態，照等級順序一次一級（Economy 每條指令一次一筆、
+-- 間隔 650 ms，§10.7）。摘要每到一次重排一輪；讀到的快照由 Economy 先採用再回呼，onChanged 只重排、不重抓摘要
 function SW.requestState(w)
+    local q = {}
+    for _, t in ipairs(w.slots and w.slots.tiers or {}) do
+        if SW.tierShown(t) and SW.hasLeases(t) then q[#q + 1] = t.tier end
+    end
+    w.stateQueue = q
+    SW.pumpState(w)
+end
+
+function SW.hasLeases(t) return (t.rent and t.rent.have or 0) > 0 end
+
+-- 送佇列的下一級；一級讀不到只記在那一級（卡內寫原因與〔重試〕），接著讀下一級
+function SW.pumpState(w)
     local E = SW.api()
-    if E == nil or w.expanded == nil or not SW.ready(w) then return end
-    w.stateError = nil
-    local rid, why = E.requestState(SW.SRC, SW.product(w.expanded), function(res)
-        w.stateError = (res.unknown or not res.ok) and SW.reasonText(res.error or "timeout", E) or nil
+    if w.stateBusy ~= nil or E == nil or not SW.ready(w) then return end
+    local n = table.remove(w.stateQueue, 1)
+    if n == nil then return end
+    w.stateBusy, w.stateError[n] = n, nil
+    local rid, why = E.requestState(SW.SRC, SW.product(n), function(res)
+        w.stateBusy = nil
+        w.stateError[n] = (res.unknown or not res.ok) and SW.reasonText(res.error or "timeout", E) or nil
+        SW.pumpState(w)
         SW.layout(w)
     end)
-    if rid == nil then w.stateError = SW.reasonText(why or "invalid_args", E) end
+    if rid == nil then
+        w.stateBusy, w.stateError[n] = nil, SW.reasonText(why or "invalid_args", E)
+        SW.pumpState(w)
+    end
+end
+
+function SW.onRetryState(w, b)
+    w.stateQueue[#w.stateQueue + 1] = b.internal
+    SW.pumpState(w)
+    SW.layout(w)
 end
 
 function SW.say(w, text, token)
@@ -592,8 +692,14 @@ function SW.layout(w)
             F:text("load", getText("IGUI_MSH_Slots_Loading"), "textMuted")
         end
         F:row({ F:button("refresh", getText("IGUI_MSH_Slots_Refresh"), w, SW.onRefresh) })
-        return F:finish()
+        F:finish()
+        return SW.fit(w)
     end
+    -- 頂列：付費名額由誰處理＋〔重新整理〕（只放圖示，字放提示）
+    local reload = F:button("reload", "", w, SW.onRefresh, nil, "reload")
+    reload:setTooltip(getText("IGUI_MSH_Slots_Refresh"))
+    F:row({ F:label("note", getText("IGUI_MSH_Slots_Note"), "textMuted", nil), reload }, nil, 1)
+    F:rule()
     local blocker = SW.blocker(s, E ~= nil)
     if blocker then F:text("blocker", getText(blocker), "warning") end
     -- 重抓失敗時畫面上是上一次的數字：說出來，不讓舊值看起來像最新的
@@ -607,13 +713,27 @@ function SW.layout(w)
         end
     end
     if not shown then F:text("none", getText("IGUI_MSH_Slots_NoTiers"), "textMuted") end
-    local bottom = {}
     if w.order ~= nil and w.msgTier == nil then
-        bottom[1] = F:button("check", getText("IGUI_MSH_Slots_CheckOrder"), w, SW.onCheckOrder, "primary")
+        F:row({ F:button("check", getText("IGUI_MSH_Slots_CheckOrder"), w, SW.onCheckOrder, "primary") })
     end
-    bottom[#bottom + 1] = F:button("refresh", getText("IGUI_MSH_Slots_Refresh"), w, SW.onRefresh)
-    F:row(bottom)
     F:finish()
+    SW.fit(w)
+    -- 從建立面板〔取得名額〕開：捲到那一級。內容高先交給原生，不然捲動位置被上一輪的高度夾住（ScrollPanel 在 prerender 才量）
+    local c = w.focusTier and F.pool["t" .. w.focusTier .. "#1"]
+    if c and c:isVisible() then
+        w.body:setScrollHeight(F.y)
+        w.body:scrollTo(c)
+        w.focusTier = nil
+    end
+end
+
+-- 視窗高跟內容走，上限是螢幕高（超過就捲）；底邊超出畫面就往上推
+function SW.fit(w)
+    local win, sh = w.win, getCore():getScreenHeight()
+    local h = math.min(w.top + w.flow.y, sh)
+    if win:getY() + h > sh then win:setY(math.max(0, sh - h)) end
+    win:setHeight(h)
+    w.body:setHeight(h - w.top)
 end
 
 -- 處理中／結果那一行：寫在按下按鈕的那一級底下（w.msgTier），沒有等級的寫在最上面。之前寫在整頁最底下，
@@ -646,48 +766,59 @@ function SW.spare(t)
     return math.max(0, (t.usable or 0) - (t.grace or 0) - (t.paid or 0))
 end
 
--- 一級（使用者 2026-10-15）：「N 級 · 已有 owned 間／最多 max 間」、免費／買斷／租用各自的數字、付費名額還能建幾間、
--- 〔買斷〕〔租用〕（這一級有價格才有；到上限停用並寫原因）、〔租約〕展開、這一級的付款結果。
--- 關閉的等級只在還有付費屋時列出（伺服器 E.slots）：沒有價格、不能買新的，只能展開租約續租
+-- 一級一張卡（使用者 2026-10-15 的內容，2026-12-12 設計稿 slots-v1 的排法）：標題「N 級 · 已有 owned 間／最多 max 間」、
+-- 右邊寫這一級最大面積；免費／買斷／租用各自的數字、付費名額還能建幾間；買斷、租用各一列（價格在左、按鈕只寫動詞靠右，
+-- 這一級有價格才有；到上限停用並寫原因）、這一級的付款結果；有租約的級分隔線下直接列租約（SW.requestState 自動讀）。
+-- 關閉的等級只在還有付費屋時列出（伺服器 E.slots）：沒有價格、不能買新的，只能續租
 function SW.layoutTier(w, F, t, E, blocker)
     local n = t.tier
-    F.y = F.y + K.GAP
-    F:text("t" .. n, getText("IGUI_MSH_Slots_Tier", n, t.owned or 0, t.max or 0), "text", UIFont.Medium)
+    F:card()
+    local head = { F:label("t" .. n .. "#1", getText("IGUI_MSH_Slots_Tier", n, t.owned or 0, t.max or 0), "text", UIFont.Medium) }
+    local area = SW.areaText(n)
+    if area then head[2] = F:label("a" .. n, area, "textMuted", nil) end
+    F:row(head, nil, 1)
     local parts = SW.parts(t)
     if parts ~= "" then F:text("p" .. n, parts, "textMuted") end
     if t.enabled == false then F:text("off" .. n, getText("IGUI_MSH_Slots_Reason_TIER_DISABLED"), "warning") end
     if (t.grace or 0) > 0 then F:text("g" .. n, getText("IGUI_MSH_Slots_Grace", t.grace), "warning") end
     local spare = SW.spare(t)
-    if spare > 0 then F:text("sp" .. n, getText("IGUI_MSH_Slots_Spare", spare), "text") end
+    if spare > 0 then F:text("sp" .. n, getText("IGUI_MSH_Slots_Spare", spare), "accent") end
     if not blocker then
         local can = SW.canPurchase(w)
-        local ctrls = {}
         if t.buyPrice then
-            local b = F:button("buy" .. n, getText("IGUI_MSH_Slots_Buy", SW.money(E, t.buyPrice)), w, SW.onBuy, "primary")
+            local b = F:button("buy" .. n, getText("IGUI_MSH_Slots_BuyBtn"), w, SW.onBuy, "primary")
             b.internal = n
             b:setEnabled(can and t.buy ~= nil and t.buy.open == true)
-            ctrls[#ctrls + 1] = b
+            F:row({ F:label("bl" .. n, getText("IGUI_MSH_Slots_Buy", SW.money(E, t.buyPrice)), "text", nil), b }, nil, 1)
         end
         if t.rentPrice then
-            local b = F:button("rent" .. n, getText("IGUI_MSH_Slots_Rent", SW.money(E, t.rentPrice), t.rentPrice.days or 0), w,
-                SW.onRent, "primary")
+            local b = F:button("rent" .. n, getText("IGUI_MSH_Slots_RentBtn"), w, SW.onRent, "primary")
             b.internal = n
             b:setEnabled(can and t.rent ~= nil and t.rent.open == true)
-            ctrls[#ctrls + 1] = b
+            F:row({ F:label("rl" .. n, getText("IGUI_MSH_Slots_Rent", SW.money(E, t.rentPrice), t.rentPrice.days or 0), "text",
+                nil), b }, nil, 1)
         end
-        local open = w.expanded == n
-        local x = F:button("x" .. n, getText(open and "IGUI_MSH_Slots_HideLeases" or "IGUI_MSH_Slots_ShowLeases"), w, SW.onExpand)
-        x.internal = n
-        ctrls[#ctrls + 1] = x
-        F:row(ctrls)
         -- 有在賣、但可買可租都到上限才寫原因（這一級根本不賣時 full 也是 true，數字列已經說了）
-        if t.full and #ctrls > 1 then F:text("cap" .. n, getText("IGUI_MSH_Slots_Reason_TIER_FULL"), "textMuted") end
+        if t.full and (t.buyPrice or t.rentPrice) then F:text("cap" .. n, getText("IGUI_MSH_Slots_Reason_TIER_FULL"), "textMuted") end
     end
     if w.msgTier == n then
         SW.layoutStatus(w, F, "status" .. n)
         if w.order ~= nil then F:row({ F:button("check" .. n, getText("IGUI_MSH_Slots_CheckOrder"), w, SW.onCheckOrder, "primary") }) end
     end
-    if not blocker and w.expanded == n then SW.layoutLeases(w, F, n, E) end
+    if not blocker and SW.hasLeases(t) then
+        F:rule()
+        SW.layoutLeases(w, F, n, E)
+    end
+    F:cardEnd()
+end
+
+-- 「最大 576 格（24 × 24）」：照這台伺服器的地契等級設定（Settings.sizeLimit 含硬上限，同地契物品說明 Entry.deedLines）
+function SW.areaText(n)
+    local cfg = MSH.Settings.get()
+    if cfg.tiers[n] == nil then return nil end
+    local _, area = MSH.Settings.sizeLimit(cfg, MSH.SOURCE.DEED, n)
+    area = math.floor(area)
+    return getText("IGUI_MSH_Slots_MaxArea", tostring(area), MSH.Client.areaSquare(area))
 end
 
 -- 日期（框架 UI.Date；沒有就 nil）
@@ -698,10 +829,17 @@ function SW.dateText(UI, ms)
     return D.format(yy, mm, dd)
 end
 
--- 展開那一級的租約：逐張「到哪天（剩多久）」＋自動續租開關；寬限中或到期前可續租。最後寫租約和房子的關係
+-- 這一級的租約：逐張「到哪天（剩多久）」＋自動續租開關；寬限中或到期前可續租。最後寫租約和房子的關係。
+-- 讀不到寫原因＋〔重試〕（只重讀這一級）
 function SW.layoutLeases(w, F, n, E)
     local env = E.getState(SW.SRC, SW.product(n))
-    if w.stateError then return F:text("le" .. n, w.stateError, "errorText") end
+    local err = w.stateError[n]
+    if err then
+        F:text("le" .. n, err, "errorText")
+        local retry = F:button("retry" .. n, getText("IGUI_MSH_Slots_Retry"), w, SW.onRetryState)
+        retry.internal = n
+        return F:row({ retry })
+    end
     if type(env) ~= "table" then return F:text("le" .. n, getText("IGUI_MSH_Slots_Loading"), "textMuted") end
     local ent, plan = env.entitlement or {}, env.plan or {}
     local rentals = type(ent.rentals) == "table" and ent.rentals or {}
@@ -746,22 +884,16 @@ function SW.layoutLeases(w, F, n, E)
             b:setEnabled(SW.canPurchase(w))
             ctrls[#ctrls + 1] = b
         end
-        F:row(ctrls, K.PAD + 12)
+        F:row(ctrls, nil, #ctrls - 1)   -- 開關在左，〔同意〕〔續租〕靠右
     end
     F:text("lr" .. n, getText("IGUI_MSH_Slots_LeaseRule"), "textMuted")
 end
 
+-- 摘要回來（SW.onSlots）時重讀有租約的級
 function SW.onRefresh(w)
     SW.say(w, nil)
     w.msgTier = nil
     SW.refresh(w)
-    SW.requestState(w)
-    SW.layout(w)
-end
-
-function SW.onExpand(w, btn)
-    w.expanded = w.expanded ~= btn.internal and btn.internal or nil
-    SW.requestState(w)
     SW.layout(w)
 end
 
@@ -898,8 +1030,7 @@ function SW.finish(w, key)
     local text = getText(w.texts and w.texts[key] or key)
     SW.say(w, text, "text")
     MSH.Client.toast(text)
-    SW.reload(w)
-    SW.requestState(w)
+    SW.reload(w)   -- 名額視窗：摘要回來時重讀租約（SW.onSlots）
     if key == "IGUI_MSH_Slots_PaidDone" and o and o.offerAuto and o.orderId ~= nil then
         w.autoOffer = { tier = o.tier, id = o.orderId }
         SW.tryAutoOffer(w)

@@ -67,6 +67,7 @@ local function fakeUI()
     function Check:setChecked(v) self.checked = v == true end
     local Tabs = class(Base)
     function Tabs:setSelected(id) self.selected = id end
+    function Tabs:setItemLabel() end
     local Win = class(Base)
     function Win:contentTop() return 24 end
     function Win:close()
