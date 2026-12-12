@@ -80,6 +80,8 @@ local function fakeUI()
     function Win:contentTop() return 24 end
     local Scroll = class(Base)
     function Scroll:contentWidth() return self.width - 12 end
+    function Scroll:setScrollHeight(h) self.scrollHeight = h end
+    function Scroll:scrollTo(el) self.scrolledTo = el end
     local colors = {}
     for _, t in ipairs({ "text", "textMuted", "textDisabled", "warning", "errorText" }) do colors[t] = { r = 1, g = 1, b = 1, a = 1 } end
     local caps = {}
@@ -694,9 +696,31 @@ return function(T)
     check(sp.buy1 == nil and sp.buy2 ~= nil and sp.rent2 ~= nil and sp["cap1#1"] == nil,
         "不賣的等級不顯示買斷／租用鈕，也不寫「已達上限」")
     check(sp["t3#1"] == nil and sp["t2#1"] ~= nil, "三個數都是 0、也沒有房子的等級不列")
-    check(sp["off4#1"] ~= nil and sp["off4#1"]:isVisible() and sp.rent4 == nil and sp.x4 ~= nil and sp.x4:isVisible(),
-        "關閉但還有付費屋的等級：寫明只能續租、沒有租用新名額的鈕、可以展開租約")
-    check(lastCall("requestState") ~= nil and lastCall("requestState")[2] == "tier2", "只對預選（展開）的那一級讀 Economy 狀態")
+    check(sp["off4#1"] ~= nil and sp["off4#1"]:isVisible() and sp.rent4 == nil and sp["l4:1#1"] ~= nil and sp["l4:1#1"]:isVisible(),
+        "關閉但還有付費屋的等級：寫明只能續租、沒有租用新名額的鈕、租約直接列在卡裡")
+    check(sp.buy2.title == "IGUI_MSH_Slots_BuyBtn" and sp.rent2.title == "IGUI_MSH_Slots_RentBtn" and sp.bl2:isVisible()
+        and sp.rl2:isVisible() and sp.a2:isVisible(), "按鈕只寫動詞、價格寫在左邊的標籤；標題列右邊寫最大面積")
+    check(w.body.scrolledTo == sp["t2#1"] and w.focusTier == nil, "從建立面板帶等級開：捲到那一級的卡")
+    check(w.win.height <= 720 and w.body.height == w.win.height - 24 and w.win.height < 540,
+        "視窗高跟著內容（內容少就比預設矮），上限是螢幕高（實際 " .. w.win.height .. "）")
+    -- 有租約的級不用按鈕就讀 Economy 狀態，一次一級（2026-12-12 設計稿 slots-v1 拿掉〔租約〕展開）
+    do
+    local function stateCalls()
+        local r = {}
+        for _, c in ipairs(calls) do if c.name == "requestState" then r[#r + 1] = c.args[2] end end
+        return table.concat(r, ",")
+    end
+    check(stateCalls() == "tier2", "有租約的級自動讀狀態、一次一級：先送 2 級，4 級等回覆（實際 " .. stateCalls() .. "）")
+    lastCall("requestState")[3]({ ok = true })
+    check(stateCalls() == "tier2,tier4", "2 級回覆後才送 4 級；沒有租約的 1 級不讀（實際 " .. stateCalls() .. "）")
+    lastCall("requestState")[3]({ ok = false, error = "timeout" })
+    check(sp["le4#1"]:isVisible() and sp.retry4:isVisible() and not sp["l4:1#1"]:isVisible() and sp["l2:1#1"]:isVisible()
+        and not (sp["le2#1"] and sp["le2#1"]:isVisible()), "4 級讀不到：只有 4 級寫原因與〔重試〕，2 級的租約照列")
+    fw.click(sp.retry4)
+    check(stateCalls() == "tier2,tier4,tier4", "〔重試〕只重讀那一級")
+    lastCall("requestState")[3]({ ok = true })
+    check(not sp["le4#1"]:isVisible() and not sp.retry4:isVisible() and sp["l4:1#1"]:isVisible(), "重讀成功：列出租約")
+    end
     fw.click(sp.buy2)
     fw.dialog.onResult(true)
     local q = lastCall("quote")
@@ -740,7 +764,7 @@ return function(T)
     fw.dialog.onResult(true)
     local ar = lastCall("setAutoRenew")
     check(ar ~= nil and ar[3] == true and ar[4] == 2 and ar[5] == 5 and ar[7] == "L1", "送出該張租約的自動續租（帶版本與條款版本）")
-    check(sp["lr2#1"] ~= nil and sp["lr2#1"]:isVisible(), "展開的租約最後寫租約和房子的關係")
+    check(sp["lr2#1"] ~= nil and sp["lr2#1"]:isVisible(), "租約最後寫租約和房子的關係")
 
     -- 2026-11-15 正式服：改價後 Economy 把自動續租停在 paused_terms（autoRenew 仍是 true），視窗卻寫「開著」，到期沒扣款就停用
     ar[6]({ ok = true })
@@ -786,6 +810,19 @@ return function(T)
     check(sp.rent2:isVisible() and sp.rent2.enabled == false and sp["cap2#1"] ~= nil and sp["cap2#1"]:isVisible()
         and after == quotes, "可租 1、已租 2：〔租用〕停用、寫「已達這一級的上限」，按了也不報價")
     check(sp["sp2#1"] ~= nil and sp["sp2#1"]:isVisible(), "多租的那張還沒用來建屋：寫還能用付費名額再建幾間")
+    -- 八級都有買斷、租用與租約：內容比螢幕高，視窗停在螢幕高、底邊不出畫面，其餘用捲的
+    do
+    local many = {}
+    for i = 1, 8 do
+        many[i] = tierRow(i, { buy = { n = 5, have = 0, open = true }, rent = { n = 2, have = 1, open = true }, owned = 1, max = 7,
+            full = false, buyPrice = { amount = 3600, currency = "survivor" }, rentPrice = { amount = 300, currency = "survivor", days = 30 } })
+    end
+    T.advance(MSH.Client.SLOTS_GAP_MS)
+    SW.refresh(w)
+    answer("slots", { economy = "READY", tiers = many })
+    check(w.flow.y + 24 > 720 and w.win.height == 720 and w.win:getY() + w.win.height <= 720 and w.body.height == 696,
+        "內容比螢幕高：視窗高＝螢幕高、整個在畫面內（內容 " .. (w.flow.y + 24) .. "）")
+    end
 
     T.section("SlotsWindow：什麼時候重抓名額摘要（Economy 推送、自己的清單、沙盒；自己讀狀態不算）")
     -- 假 Economy 照 ECEntitlementClient：每個 requestState 回覆先通知 onChanged（版本相同也通知），再呼叫回呼；
