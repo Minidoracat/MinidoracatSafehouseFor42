@@ -386,6 +386,37 @@ return function(T)
     T.tick(math.ceil(MSH.Reconcile.SWEEP_MS / 100))
     check(not has(hs, "stranger") and notCanonical("stranger"), "原版加進來的陌生人：收掉並記 NOT_CANONICAL")
 
+    T.section("復原唯讀：仍撤銷舊名單，不授予新權限")
+    do
+        hs:addPlayer("kate")
+        local key = MSH.Journal.path() .. ".state.txt"
+        local id = rec.claimId
+        boot({ keepFiles = true, keepHouses = true, keepGmd = true, beforeStart = function()
+            T.files[key] = { lines = { "I\t1" } }
+            otters = T.faction("Otters", "alice", { "liam", "newcomer" })
+        end })
+        check(R.recoveryBlocked and has(hs, "alice") and has(hs, "liam") and not has(hs, "kate") and not has(hs, "newcomer"),
+            "壞日誌重開：只撤銷退會的人")
+        local guest = T.player({ name = "newcomer", x = 102, y = 102 })
+        local liam = T.player({ name = "liam", x = 103, y = 103 })
+        check(not listRow(guest, id) and T.cmd(guest, "detail", { claimId = id }).code == "NOT_FOUND"
+            and MSH.Permissions.deniesAt(guest, 102, 102, USE, "use", true), "未投影新人不能查詢或取得使用權限")
+        check(listRow(liam, id) and not MSH.Permissions.deniesAt(liam, 103, 103, USE, "use", true), "已核對的成員保有使用權限")
+        local pieces = R.get(id).rects
+        pieces[2] = rect(120, 120, 5, 5)
+        check(not listRow(liam, id) and MSH.Permissions.deniesAt(liam, 103, 103, USE, "use", true),
+            "唯讀期間多塊屋缺一塊原生索引：不授予陣營權限")
+        pieces[2] = nil
+        otters.players:remove("liam")
+        T.tick(25)
+        check(not has(hs, "liam") and R.get(id).lifecycle == "active" and not has(hs, "newcomer"), "唯讀期間退會：照樣撤權、不補人")
+        check(not listRow(liam, id) and MSH.Permissions.deniesAt(liam, 103, 103, USE, "use", true), "退會後查詢與使用權一併撤銷")
+        hs:setOwner(MSH.marker(id + 1))
+        hs:addPlayer("newcomer")
+        check(not listRow(guest, id) and T.cmd(guest, "detail", { claimId = id }).code == "NOT_FOUND"
+            and MSH.Permissions.deniesAt(guest, 102, 102, USE, "use", true), "兩次掃描間換掉原生標記：新名單不授權舊屋")
+    end
+
     T.section("陣營輪檢：同一批前一筆換回屋主後，後一筆用新的索引照樣撤銷")
     boot()
     alice = T.player({ name = "alice", x = 5, y = 5 })

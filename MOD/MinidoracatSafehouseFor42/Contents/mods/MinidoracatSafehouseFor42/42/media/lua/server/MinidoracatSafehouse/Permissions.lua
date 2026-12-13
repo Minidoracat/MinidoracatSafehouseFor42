@@ -524,6 +524,21 @@ local function wrapScything()
     end
 end
 
+local function prepareSurface(player, cells)
+    local tiles = MSH.Exclusions.roadTiles(cells)
+    if not tiles and player then P.outbox[player] = { code = MSH.CODE.ROAD_FILE } end
+    return tiles
+end
+
+-- 原版或內層 MOD 可能改完地板才丟錯。先比對路面收尾，再把錯誤傳回原呼叫端。
+local function runSurface(tiles, orig, ...)
+    if not tiles then return orig(...) end
+    local ok, ret = pcall(orig, ...)
+    MSH.Exclusions.keepRoads(tiles)
+    if not ok then error(ret, 0) end
+    return ret
+end
+
 -- 全域 Actions.build（ActionManager.lua:26-32）：任一格拒絕就不呼叫原函式；客戶端照樣顯示完成，靠 denied 推送說明。
 -- 只看座標，不需要格子存在（P.deniesAt）。x, y, z 是 BuildAction 從封包的 float 轉的（BuildAction.java:58-61），
 -- 不是有限數就不蓋。z=0 的建造前後各看一次那些格的地板：蓋掉的路照算（使用者 2026-10-14），原版換掉地板物件時
@@ -542,12 +557,13 @@ local function wrapBuild()
             local z = math.floor(args.z)
             local cells = P.buildCells(args.item, math.floor(args.x), math.floor(args.y), z, args.north == true)
             if P.deniesCells(character, cells, BIT.BUILD, "Actions.build") then return end
-            if z == 0 then tiles = MSH.Exclusions.roadTiles(cells) end
+            if z == 0 then
+                tiles = prepareSurface(character, cells)
+                if not tiles then return end
+            end
         end
         -- 原版沒有回傳值、BuildAction.perform 也不看（BuildAction.java:109-117）；照樣傳回，別的 MOD 包在外層時拿得到
-        local ret = orig(character, args)
-        if tiles then MSH.Exclusions.keepRoads(tiles) end
-        return ret
+        return runSurface(tiles, orig, character, args)
     end
 end
 
@@ -564,10 +580,12 @@ local function wrapShovelGround()
     local orig = S.complete
     S.complete = function(self)
         local sq = self.sandTile ~= nil and self.sandTile:getSquare() or nil   -- 同原版 :144
-        local tiles = sq ~= nil and sq:getZ() == 0 and MSH.Exclusions.roadTiles({ sq:getX(), sq:getY() }) or nil
-        local ok = orig(self)
-        if tiles then MSH.Exclusions.keepRoads(tiles) end
-        return ok
+        local tiles
+        if sq ~= nil and sq:getZ() == 0 then
+            tiles = prepareSurface(self.character, { sq:getX(), sq:getY() })
+            if not tiles then return false end
+        end
+        return runSurface(tiles, orig, self)
     end
 end
 

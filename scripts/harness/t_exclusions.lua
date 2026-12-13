@@ -458,6 +458,7 @@ return function(T)
     local function shovel(x, y)
         return ISShovelGround.complete(T.action("ISShovelGround", { character = builder, sandTile = T.worldObject(x, y) }))
     end
+    local changeFloor, digFloor = T.onBuild, T.onShovel
     -- 伺服器的道路紀錄（記憶體那份；檔案那份由下面的重開測試驗）；nil＝沒有紀錄
     local ROADS_FILE = MSH.Registry.privateFile("roads-servertest.txt")
     local function rec(x, y)
@@ -468,7 +469,7 @@ return function(T)
     local function clear(x, y)
         T.floor(x, y, nil)
         T.floorMods[x .. "," .. y] = nil
-        E.roadRecs, T.files[ROADS_FILE] = nil, nil
+        E.roadRecs, T.files[ROADS_FILE], T.files[ROADS_FILE .. ".state.txt"] = nil, nil, nil
     end
 
     T.floor(105, 105, "blends_street_01_80")
@@ -627,7 +628,8 @@ return function(T)
     E.roadRecs = nil
     code, d = roads()
     check(code == C.ROAD and d.kind == "main", "紀錄檔有壞行：略過、其餘照讀，同一格先寫的為準")
-    -- 紀錄檔讀不開：照沒有紀錄判，稽核之外 console 也要看得到
+    -- 紀錄檔讀不開：不能把已蓋木地板的格子當作非道路
+    local operator, guest = T.player({ name = "op", admin = true }), T.player({ name = "guest" })
     T.unreadable[ROADS_FILE] = true
     E.roadRecs = nil
     T.prints = {}
@@ -635,9 +637,59 @@ return function(T)
     for _, line in ipairs(T.prints) do
         if string.find(line, "road record file unreadable", 1, true) then seen = true end
     end
-    check(verdict == nil and seen, "紀錄檔讀不開：照沒有紀錄判（木地板不擋）、console 打一行")
-    T.unreadable[ROADS_FILE] = nil
-    T.floor(105, 105, nil)
+    check(verdict == C.ROAD_FILE and seen, "紀錄檔讀不開：道路判定不能通過、console 打一行")
+    local alert = T.lastOf(operator, "alert")
+    check(alert and alert.code == "ROAD_FILE" and alert.detail == "Lua/" .. ROADS_FILE and not T.lastOf(guest, "alert"),
+        "讀不到道路時，只有管理員收到檔案位置")
+    T.onBuild, T.onShovel = changeFloor, digFloor
+    T.floor(105, 105, "blends_natural_01_21")
+    build("gravel", 105, 105)
+    check(T.floors["105,105"] == POURED.gravel and rec(105, 105) == nil and roads() == C.ROAD_FILE,
+        "失讀後再次倒碎石，不能把未知地面洗成已知非道路")
+    MSH = T.boot()
+    E, cfg = MSH.Exclusions, MSH.Settings.get()
+    T.floor(105, 105, "blends_street_01_80")
+    T.onBuild = function() error("broken-build") end
+    local built, buildErr = pcall(build, "wood", 105, 105)
+    check(not built and tostring(buildErr):find("broken-build", 1, true) and roads() == C.ROAD
+        and T.files[ROADS_FILE .. ".guard.txt"].lines[1] == "ok", "建造先丟錯：保留錯誤，未變更的路面解除中斷標記")
+    T.onShovel = function(self) digFloor(self); error("broken-shovel") end
+    T.floor(106, 106, "blends_street_01_53")
+    local dug, digErr = pcall(shovel, 106, 106)
+    check(not dug and tostring(digErr):find("broken-shovel", 1, true) and rec(106, 106) == "blends_street_01_53",
+        "鏟地改完才丟錯：仍記原路並保留錯誤")
+    T.onBuild = changeFloor
+    build("wood", 105, 105)
+    check(rec(105, 105) == "blends_street_01_80" and roads() == C.ROAD, "建造和鏟地出錯後仍能施工，原路照算")
+    MSH = T.boot()
+    E, cfg = MSH.Exclusions, MSH.Settings.get()
+    T.onBuild, T.onShovel = changeFloor, digFloor
+    MSH.Registry.readOnly = true
+    T.floor(105, 105, "blends_street_01_80")
+    build("wood", 105, 105)
+    check(not T.ran["Actions.build"] and T.floors["105,105"] == "blends_street_01_80", "未知世界格式：不能覆蓋原路")
+    T.floor(105, 105, "blends_street_01_53")
+    check(not shovel(105, 105) and not T.ran["ISShovelGround.complete"] and T.floors["105,105"] == "blends_street_01_53",
+        "未知世界格式：不能鏟掉原路")
+    MSH.Registry.blockRecovery()
+    T.failWrites = true
+    build("wood", 105, 105)
+    check(not shovel(105, 105) and not T.ran["Actions.build"] and not T.ran["ISShovelGround.complete"],
+        "唯讀且不能預寫：地板與原路紀錄都不能動")
+    T.failWrites = false
+    T.floor(105, 105, "blends_street_01_80")
+    T.onBuild = function(...)
+        changeFloor(...)
+        T.failWrites = true   -- 動作後磁碟失效，主檔、世界都還沒寫
+    end
+    build("wood", 105, 105)
+    check(T.ran["Actions.build"] == 1 and T.floors["105,105"] == "carpentry_02_57" and not T.files[ROADS_FILE],
+        "改路前已保全，改路後主檔仍未寫入")
+    MSH = T.boot({ keepFiles = true })
+    E, cfg = MSH.Exclusions, MSH.Settings.get()
+    T.floor(105, 105, "carpentry_02_57")
+    check(not MSH.Registry.md.roadWriteLost and roads() == C.ROAD_FILE and T.logged("WRITE_LOST"),
+        "只存了地板就當機，GMD 回到改路前：磁碟標記仍擋下建立")
 
     T.section("Exclusions：資源點（MiniMap §3.19）")
     MSH = T.boot()

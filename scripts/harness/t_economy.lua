@@ -45,6 +45,21 @@ return function(T)
         return T.econ.products[product].validatePurchase(user, product, kind, 1, projected)
     end
 
+    T.section("私人上限未知時不把免費屋當成付費屋")
+    do
+        boot()
+        R.setOverride("amy", 2)
+        seed("amy", rect(100, 100, 6, 6))
+        local id = seed("amy", rect(200, 200, 6, 6)).claimId
+        T.files[R.privatePath() .. ".state.txt"] = { lines = { "1\tover\tbob\t3" } }
+        boot({ keepFiles = true, keepGmd = true, keepHouses = true, sandbox = { LapseKeepDays = 0 } })
+        T.econSet("amy", 1, 0, { lease("L1", 1, "expired", nil, 123) })
+        T.tick(1)
+        minute()
+        check(E.status == "READY" and R.privateUnreadable and R.get(id) and R.get(id).lifecycle == "active" and not R.tomb(id)
+            and next((E.spentOf("amy", 1))) == nil, "待確認批次下到期：兩間免費屋仍受保護、不消耗到期事件")
+    end
+
     T.section("偵測：ABSENT／舊版／缺能力／註冊失敗／READY")
     boot({ econ = false })
     check(E.status == "ABSENT", "沒裝 Economy → ABSENT")

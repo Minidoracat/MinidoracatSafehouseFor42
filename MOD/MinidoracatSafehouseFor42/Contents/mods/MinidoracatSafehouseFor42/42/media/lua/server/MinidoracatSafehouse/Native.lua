@@ -155,12 +155,29 @@ end
 
 -- 投影進原生名單、也算進 Claims.roleOf 的陣營成員：有效、分享帶 MEMBER、人數 ≤ LIMIT.FACTION_PROJECTION。
 -- 超過上限整批不投影（不靜默截斷，§4.2 第 227、238 行；Claims.healthSummary 給 FACTION_TOO_LARGE）
-function N.projectedMembers(rec)
+function N.projectedMembers(rec, idx)
     local fs = rec.factionShare
     if type(fs) ~= "table" or not MSH.hasBit(fs.bits, MSH.SHARE.MEMBER) then return nil end
     local members = N.factionMembers(rec)
     if members == nil or #members > MSH.LIMIT.FACTION_PROJECTION then return nil end
-    return members
+    if not MSH.Registry.recoveryBlocked then return members end
+    -- 唯讀期間不補人。查詢、細分權限和原生名單都只認每塊已核對且仍在陣營的成員。
+    local entries = (idx or N.index()).byClaim[rec.claimId]
+    if not entries or #entries ~= #rec.rects then return nil end
+    local seen, allowed = {}, {}
+    for _, e in ipairs(entries) do
+        local part = N.pieceOf(rec, e)
+        if not part or not rec.rects[part].created or seen[part] then return nil end
+        seen[part] = true
+    end
+    for _, u in ipairs(members) do
+        local present = true
+        for _, e in ipairs(entries) do
+            if not e.house:getPlayers():contains(u) then present = false; break end
+        end
+        if present then allowed[#allowed + 1] = u end
+    end
+    return allowed
 end
 
 -- 這筆紀錄應該在原生名單裡的人：屋主＋帶 MEMBER 的指定玩家＋投影中的陣營成員（§4.4）。
@@ -200,8 +217,9 @@ local function cacheHit(c, rec, projected)
     return n == c.n and sameList(projected, c.proj)
 end
 
-function N.desiredPlayers(rec)
-    local projected = N.projectedMembers(rec)
+function N.desiredPlayers(rec, ...)
+    local idx = ...
+    local projected = N.projectedMembers(rec, idx)
     local c = N.desired[rec.claimId]
     if cacheHit(c, rec, projected) then return c.out, c.seen end
     local out, seen, users, bits, n = {}, {}, {}, {}, 0

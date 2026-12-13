@@ -109,6 +109,7 @@ end
 
 -- 回傳 true 或 false, 結果碼
 function L.release(rec, reason, opId, now, defer)
+    if not MSH.Registry.ready() then return false, CODE.HEALTH_BLOCKED end
     if rec.rects == nil then return L.forceRelease(rec, reason, opId, now, defer) end
     local N, R = MSH.Native, MSH.Registry
     local idx = N.index()
@@ -127,11 +128,22 @@ function L.release(rec, reason, opId, now, defer)
     for i, e in ipairs(entries) do
         if e and rec.rects[i].created == nil then rec.rects[i].created = e.house:getDatetimeCreated() end
     end
+    local previous = rec.lifecycle
     R.markReleasing(rec, opId)
     local gone = removeAll(rec, entries, took, defer)
     if gone == nil then return false, CODE.RELEASE_FAILED end
     local claimId = rec.claimId
-    R.markReleased(rec, reason, now)
+    if not R.markReleased(rec, reason, now) then
+        send(defer, function() L.sendReclaimed(took, gone) end)
+        -- X 未確認不算釋出。只補回原先受保護且已核對過的屋，強制放棄的隔離屋不能照做。
+        if MSH.GUARDED[previous] and L.rebuild(rec, nil, defer, nil) then
+            rec.lifecycle, rec.quarantineReason = previous, nil
+            R.touch(rec)
+        else
+            send(defer, function() N.sendRemove(claimId) end)
+        end
+        return false, CODE.SAVE_FAILED
+    end
     send(defer, function()
         N.sendRemove(claimId)
         L.sendReclaimed(took, gone)
@@ -142,6 +154,7 @@ end
 -- targeted recovery 的放棄（§6 狀態圖：quarantined → released）：不看指紋，移除這個標記的全部原生
 -- （DUPLICATE、MISMATCH、malformed 都走這裡）；全部確認不在了才寫 released，有一間移不掉就維持 quarantined。
 function L.forceRelease(rec, reason, opId, now, defer)
+    if not MSH.Registry.ready() then return false, CODE.HEALTH_BLOCKED end
     local N, R = MSH.Native, MSH.Registry
     local idx = N.index()
     local took = L.reclaim(rec, idx, now)   -- 隔離中的紀錄沒有收斂換回屋主
@@ -151,11 +164,12 @@ function L.forceRelease(rec, reason, opId, now, defer)
     local gone = removeAll(rec, list, took, defer)
     if gone == nil then return false, CODE.RELEASE_FAILED end
     local claimId = rec.claimId
-    R.markReleased(rec, reason, now)
+    local released = R.markReleased(rec, reason, now)
     send(defer, function()
         N.sendRemove(claimId)
         L.sendReclaimed(took, gone)
     end)
+    if not released then return false, CODE.SAVE_FAILED end
     return true
 end
 

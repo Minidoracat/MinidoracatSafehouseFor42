@@ -200,6 +200,7 @@ return function(T)
     boot({ beforeStart = seed3 })
     local f = T.files[Mg.manifestPath()]
     for i, l in ipairs(f.lines) do f.lines[i] = string.gsub(l, "^(imp\t[^\t]*\t[^\t]*\t[^\t]*\t)[^\t]*", "%11") end
+    T.files[Mg.manifestPath() .. ".state.txt"] = nil   -- 無標記舊檔
     boot({ keepFiles = true, keepHouses = true })
     local q3 = 0
     for _, r in ipairs(R.listAll()) do if r.quarantineReason == "RECOVERED" then q3 = q3 + 1 end end
@@ -209,9 +210,9 @@ return function(T)
     local orig = getFileWriter
     local n = 0
     getFileWriter = function(path, c, a)
-        if string.find(path, "migration", 1, true) then
+        if string.find(path, "migration-completion.txt.state.txt", 1, true) then
             n = n + 1
-            if n == 2 then return nil end
+            if n == 3 then return nil end   -- 第二間的預寫標記開不了，第一間已提交
         end
         return orig(path, c, a)
     end
@@ -223,6 +224,44 @@ return function(T)
     local pr = perRect()
     check(Mg.status().state == "done" and Mg.status().adopted == 3 and pr["100,100,6,6"] == 1 and pr["200,200,6,6"] == 1
         and pr["300,300,6,6"] == 1, "下次開服補齊、每間只有一筆")
+
+    T.section("只剩 skip 清單寫失敗不能擴大接管範圍")
+    boot({ beforeStart = function()
+        native(400, "x.y", "invalid", {})
+        getFileWriter = function(path, c, a)
+            if path == MinidoracatSafehouse.Migration.manifestPath() .. ".state.txt" then return nil end
+            return orig(path, c, a)
+        end
+    end })
+    getFileWriter = orig
+    check(Mg.status().reason == "IMPORT_FAILED" and next(Mg.status().skipped) == nil, "未確認前不宣稱清單已寫")
+    native(500, "late", "later", {})
+    again()
+    check(Mg.status().state == "done" and Mg.status().skipped.BAD_OWNER == 1 and houseAt(500).owner == "late"
+        and MSH.Foreign.skipped()["400,400,6,6\tx.y"] == "BAD_OWNER" and marked() == 0, "只補原清單，不接管新屋")
+    again()
+    check(#T.files[Mg.manifestPath()].lines == 1 and houseAt(500).owner == "late", "再開不重送 skip、不接管新屋")
+    boot({ beforeStart = function()
+        native(400, "x.y", "invalid", {})
+        native(500, "z.w", "removed", {})
+        T.failWrites = true
+    end })
+    T.failWrites = false
+    table.remove(T.houses, 2)
+    again()
+    admin = T.player({ name = "boss", admin = true })
+    q = T.cmd(admin, "adminMigration", {})
+    local foreign = T.cmd(admin, "adminForeign", {})
+    check(q.migration.state == "done" and foreign.count == 1
+        and foreign.list[1].origin == "unknown", "未能補全略過清單：待核對，不誤稱後來才出現")
+    native(600, "late", "late", {})
+    local later
+    for _, row in ipairs(T.cmd(admin, "adminForeign", {}).list) do
+        if row.owner == "late" then later = row.origin end
+    end
+    check(later == "later", "略過清單不完整：接管後才建的屋仍能區分")
+    boot({ beforeStart = function() seed3(); T.silentWrites = true end })
+    check(marked() == 0 and Mg.status().reason == "IMPORT_FAILED", "舊引擎吞寫入錯誤：不接管")
 
     T.section("接管中途丟錯：已接的留著、下次開服補齊、不重複")
     local restoreOwner

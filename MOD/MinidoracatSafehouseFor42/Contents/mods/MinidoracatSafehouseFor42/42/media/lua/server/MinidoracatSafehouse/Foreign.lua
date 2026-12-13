@@ -63,10 +63,11 @@ end
 -- 接管時留下的屋：completion 檔的 skip 行（Migration.lua 檔頭），「範圍<TAB>屋主」→ 原因碼。檔案只在開服的遷移時寫，
 -- 讀到一次就留著；讀不開時這次不寫來源、下次再讀
 function F.skipped()
-    if F.skips ~= nil then return F.skips end
     local R = MSH.Registry
-    local lines = R.readLines(MSH.Migration.manifestPath(), 100000)
-    if lines == false then return {} end
+    if not R.md or R.recoveryBlocked or (R.md.migration and R.md.migration.reason == "IMPORT_FAILED") then return nil end
+    if F.skips ~= nil then return F.skips end
+    local lines = R.readLines(MSH.Migration.manifestPath(), MSH.Migration.MAX_LINES + 1)
+    if lines == false or (lines and (#lines == 0 or #lines > MSH.Migration.MAX_LINES)) then return nil end
     local out = {}
     for _, line in ipairs(lines or {}) do
         local f = R.splitTabs(line)
@@ -90,14 +91,18 @@ function F.rows(now)
     local skips, keys = F.skipped(), pieceKeys()
     local mig = type(R.md) == "table" and R.md.migration or nil
     local waiting = type(mig) == "table" and mig.state == "waiting"
+    local missing = type(mig) == "table" and mig.skipMissing
     local out = {}
     for _, e in ipairs(N.index().foreign) do
         local h = e.house
         if not isPiece(keys, e.rect, h) then
-            local why = skips[N.rectKey(e.rect) .. "\t" .. R.fileField(e.owner)]
+            local why = skips and skips[N.rectKey(e.rect) .. "\t" .. R.fileField(e.owner)]
+            local created = h:getDatetimeCreated()
+            local unknown = not skips or (missing and not (MSH.isFinite(created) and MSH.isFinite(mig.at) and created >= mig.at))
+            local origin = waiting and "waiting" or (unknown and "unknown" or "later")
             out[#out + 1] = { rect = MSH.Rect.copy(e.rect), owner = tostring(e.owner), title = tostring(h:getTitle() or ""),
-                members = #N.players(h), created = h:getDatetimeCreated(), idleMs = idleOf(h, now),
-                origin = why and "skip" or (waiting and "waiting" or "later"), reason = why }
+                members = #N.players(h), created = created, idleMs = idleOf(h, now),
+                origin = why and "skip" or origin, reason = why }
         end
     end
     MSH.sortSafe(out, function(a, b) return a.idleMs > b.idleMs end)

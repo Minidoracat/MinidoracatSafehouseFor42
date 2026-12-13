@@ -52,14 +52,13 @@ M.SKIP_REASONS = { "BAD_RECT", "BAD_OWNER", "DUPLICATE_RECT", "DUPLICATE_ID", "O
 M.REGISTRY_SHARE = 0.5
 M.NAMES_SHARE = 0.75
 
--- 與 R.privatePath() 同目錄（<cachedir>/Lua/MinidoracatSafehouse/<server>/）
+-- 與 R.privatePath() 同目錄，檔案各自遷移。
 function M.manifestPath()
     return MSH.Registry.privateFile("migration-completion.txt")
 end
 
-local function appendLines(lines) return MSH.Registry.writeLines(M.manifestPath(), lines, true) end
--- 回傳行陣列；檔案不存在回 nil；存在卻讀不開回 false
-local function readLines() return MSH.Registry.readLines(M.manifestPath(), 100000) end
+M.MAX_LINES = 100000
+local function appendLines(lines) return MSH.Registry.writeLog(M.manifestPath(), lines, true) end
 local field, split = MSH.Registry.fileField, MSH.Registry.splitTabs
 
 -- 原生建立時間（毫秒，double）寫成整數字串；兩邊都用它比對，不比浮點數
@@ -135,13 +134,16 @@ local function parseImports(lines)
     local out = {}
     for _, line in ipairs(lines) do
         local f = split(line)
-        if f[1] == "imp" and #f >= 8 then
+        if not f[2] or f[2] == "" or not f[4] or f[4] == "" then return nil end
+        if f[1] == "imp" and #f == 8 then
             local id = tonumber(f[3])
-            if MSH.isInt(id) then
-                local members = {}
-                for u in string.gmatch(f[7], "[^,]+") do members[#members + 1] = u end
-                out[id] = { rectKey = f[4], created = f[5], owner = f[6], members = members, title = f[8] }
-            end
+            if not MSH.isInt(id) or id < 1 or id > 999999999 or not MSH.Registry.storedName(f[6])
+                or (f[5] ~= "-" and not MSH.isFinite(tonumber(f[5]))) then return nil end
+            local members = {}
+            for u in string.gmatch(f[7], "[^,]+") do members[#members + 1] = u end
+            out[id] = { rectKey = f[4], created = f[5], owner = f[6], members = members, title = f[8] }
+        elseif f[1] ~= "skip" or #f ~= 6 or f[3] == "" then
+            return nil
         end
     end
     return out
@@ -154,8 +156,7 @@ local function restore(idx, imports, now)
     for id, list in pairs(idx.byClaim) do
         local it = imports[id]
         if R.md.claims[id] == nil and R.md.tombs[id] == nil and #list == 1 and it ~= nil
-            and MSH.Native.rectKey(list[1].rect) == it.rectKey and createdText(list[1].house) == it.created
-            and MSH.validUsername(it.owner) then
+            and MSH.Native.rectKey(list[1].rect) == it.rectKey and createdText(list[1].house) == it.created then
             todo[#todo + 1] = { id = id, e = list[1], it = it }
         end
     end
@@ -230,6 +231,7 @@ local function adoptOne(c, gen, now, budget)
     local names = N.nameCount(rec)
     if R.estimateBytes(rec) > budget.bytes or budget.names + names > budget.maxNames then return "cap" end
     local id = R.allocId()
+    if not id then return false end
     rec.claimId = id
     local line = table.concat({ "imp", gen, tostring(id), N.rectKey(e.rect), createdText(house), owner,
         table.concat(members, ","), field(title) }, "\t")
@@ -286,7 +288,12 @@ local function adopt(st, now)
     end)
     for _, h in ipairs(houses) do N.broadcast(h) end   -- 放鎖後才送（開服首輪 netUp 前不送，登入時整份清單會帶到）
     if not (type(res) == "table" and res.ok) then failed = failed + 1 end
-    if #skipLines > 0 then appendLines(skipLines) end
+    if #skipLines > 0 and not appendLines(skipLines) then
+        -- 只有清單未存妥時，這一輪的接管已結束。不可因補清單接管後來才出現的屋。
+        if failed == 0 then st.skipOnly = { gen = gen, counts = skipped } end
+        failed = failed + #skipLines
+        skipped = {}
+    end
     st.adopted = (st.adopted or 0) + done
     st.skipped = skipped
     st.at = now
@@ -303,15 +310,50 @@ local function adopt(st, now)
     end
 end
 
+-- 只補原批次清單，不重新接管。公開紀錄只放批號和各原因筆數，不放屋主、座標或標題。
+local function finishSkips(st, idx, lines)
+    local pending = st.skipOnly
+    local batch, counts, found = {}, {}, false
+    for _, line in ipairs(lines) do
+        local f = split(line)
+        if f[1] == "skip" and f[2] == pending.gen then
+            counts[f[3]] = (counts[f[3]] or 0) + 1
+            found = true
+        end
+    end
+    if not found then
+        for _, c in ipairs(candidates(idx)) do
+            if c.created > 0 and c.created < st.at then
+                local reason = c.problem or "OVER_CAP"
+                batch[#batch + 1] = skipLine(pending.gen, reason, c.e)
+                counts[reason] = (counts[reason] or 0) + 1
+            end
+        end
+    end
+    for _, reason in ipairs(M.SKIP_REASONS) do
+        if counts[reason] ~= pending.counts[reason] then
+            -- 屋況已變，不能編造清單或把新屋算進去。已完成的接管不受影響。
+            st.skipMissing, st.skipOnly, st.state, st.reason = true, nil, "done", nil
+            MSH.Audit.write("MIGRATION_CHECK", { code = "SKIP_MISSING" })
+            return
+        end
+    end
+    if #batch > 0 and not appendLines(batch) then return end
+    st.skipped, st.skipOnly, st.state, st.reason = counts, nil, "done", nil
+end
+
 -- startup hook order 11：首輪 reconcile（order 20）之前
 function M.startup(now)
     local R, N = MSH.Registry, MSH.Native
     if not R.ready() then return end
     local md = R.md
     local fresh = md.migration == nil and R.liveCount() == 0 and R.tombstoneCount() == 0
-    local lines = readLines()
-    if lines == false then MSH.Audit.write("MIGRATION_CHECK", { code = "FILE_UNREADABLE" }) end
-    local imports = parseImports(lines or {})
+    local lines = R.openLog(M.manifestPath(), M.MAX_LINES)
+    local imports = lines and #lines <= M.MAX_LINES and parseImports(lines)
+    if not imports then
+        MSH.Audit.write("MIGRATION_CHECK", { code = "FILE_UNREADABLE" })
+        return R.blockRecovery()
+    end
     -- claimId 永不重用：先抬過檔案裡全部的 id（含別的世界、回滾掉的接管）與每一個標記原生（含玩家建的屋，
     -- registry 遺失時它們只剩原生）。必須在任何 allocId 之前（§4.2；recoverOrphans 在 order 20 才抬，太晚）
     for id in pairs(imports) do R.raiseNextId(id) end
@@ -345,6 +387,7 @@ function M.startup(now)
         md.migration = st
     end
     if st.state ~= "waiting" then return end
+    if st.skipOnly then return finishSkips(st, idx, lines) end
     local reason = nil
     if MSH.Health.blocked() then
         reason = "HEALTH_BLOCKED"
@@ -367,7 +410,7 @@ function M.status()
     for k, v in pairs(st.skipped or {}) do skipped[k] = v end
     local last = M.lastCheck or {}
     return { state = st.state or "none", reason = st.reason, adopted = st.adopted or 0, skipped = skipped, at = st.at,
-        restored = last.restored or 0, reattached = last.reattached or 0, file = M.manifestPath() }
+        restored = last.restored or 0, reattached = last.reattached or 0, file = MSH.Registry.displayPath(M.manifestPath()) }
 end
 
 MSH.Srv.define("adminMigration", { kind = "query", admin = true, fields = {}, run = function()

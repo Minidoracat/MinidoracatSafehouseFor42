@@ -94,14 +94,14 @@ return function(T)
     check(R.setOverride("alice", nil), "刪除個人上限")
     check(R.setOverride("carol", 0), "個人上限可設 0")
     local path = R.privatePath()
+    T.files[path .. ".state.txt"] = nil   -- 舊檔不帶完成標記
     T.files[path].lines[#T.files[path].lines + 1] = "garbage\tline"
     MSH = T.boot({ keepFiles = true })
     R = MSH.Registry
     check(R.override("alice") == nil and R.override("carol") == 0, "重開後個人上限照最後一行")
     check(R.binding("bob") ~= nil and R.binding("bob").sid == 76561198000000016, "重開後綁定的 SteamID 數值不變")
     check(R.privateBad == 1, "壞行略過並計數")
-    T.failWrites = true
-    check(not R.setOverride("dave", 2) and R.override("dave") == nil, "寫檔失敗就不改記憶體")
+    check(R.privateUnreadable and not R.setOverride("dave", 2) and R.override("dave") == nil, "壞行拒絕寫入且不改記憶體")
     MSH = T.boot({ keepFiles = true, beforeStart = function(env) env.unreadable[path] = true end })
     check(MSH.Registry.privateUnreadable and MSH.Health.blocked(), "私有檔存在卻讀不開：fail closed、health blocked")
 

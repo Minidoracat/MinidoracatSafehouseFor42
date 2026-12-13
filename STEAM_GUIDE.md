@@ -637,7 +637,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3819478078
 [/list]
 [h3]步驟[/h3]
 [olist]
-[*] [b]一次重啟完成[/b]：關服，備份整個存檔資料夾、伺服器設定檔與 Zomboid/Logs。設好「伺服器設定」的必要選項，從 Mods= 拿掉 Better Safehouse、加入本 MOD（排在 UI Library 之後），開服。
+[*] [b]一次重啟完成[/b]：關服，備份整個存檔資料夾、兩處安全屋資料夾（見下方）、伺服器設定檔、模組清單與 Zomboid/Logs。設好「伺服器設定」的必要選項，從 Mods= 拿掉 Better Safehouse、加入本 MOD（排在 UI Library 之後），開服。
 [*] [b]開服時自動接管[/b]：沒有問題的安全屋全部變成本 MOD 的安全屋，屋主、範圍、名稱與成員照舊，玩家一進服就能用。管理員面板「狀態」頁的遷移狀態顯示「已完成」、已接管幾間與留在原版幾間；稽核記錄有一行 MIGRATION_ADOPTED。
 [*] [b]條件不符時先等[/b]：必要設定沒改好，或 Better Safehouse 還在模組清單時，先不接管，面板顯示「等待中」與原因；改好後下次開服自動接管。等待期間舊安全屋照原版保護。
 [/olist]
@@ -664,13 +664,13 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3819478078
 [*] 成員多到接管後會擠掉之後新建與分享的空間（依建立時間由舊到新接管，接管最多用掉一半的資料空間）。
 [/list]
 [list]
-[*] [b]清單[/b]：Zomboid/Lua/MinidoracatSafehouse/<伺服器名>/migration-completion.txt 的 skip 列。
+[*] [b]清單[/b]：見下方安全屋資料夾的 migration-completion.txt 的 skip 列。
 [*] [b]不會到期[/b]：閒置收回不管它們，原版的到期刪除也因為 SafeHouseRemovalTime 必須是 0 而關著，所以不會自己消失；裝好本 MOD 之後才出現的原版安全屋也一樣。
 [*] [b]處理[/b]：在管理員面板的「原版安全屋」頁〔傳送〕過去看，或〔釋出...〕。
 [/list]
 [h3]還原[/h3]
 [list]
-[*] [b]想放棄接管[/b]：關服後把存檔、伺服器設定檔、模組清單與 Zomboid/Lua/MinidoracatSafehouse/<伺服器名>/ 一起還原成第 1 步的備份。
+[*] [b]想放棄接管[/b]：關服後把存檔、伺服器設定檔、模組清單與 兩處安全屋資料夾 一起還原成第 1 步的備份。
 [*] [b]migration-completion.txt 要留著[/b]：當機補回會用到。
 [/list]
 === ⚙️ 移除本 MOD 前
@@ -687,19 +687,23 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3819478078
 [tr][th]內容[/th][th]位置[/th][/tr]
 [tr][td]安全屋清單（範圍、屋主、分享、狀態）[/td][td]世界存檔的 global_mod_data.bin（公開讀取：不放 Steam 帳號與私人資料）[/td][/tr]
 [tr][td]原版安全屋本體[/td][td]世界存檔的 map_meta.bin[/td][/tr]
-[tr][td]帳號與 Steam 帳號的綁定、個人的 1 級免費名額、玩家的重生點[/td][td]Zomboid/Lua/MinidoracatSafehouse/<伺服器名>/private.txt[/td][/tr]
+[tr][td]帳號與 Steam 帳號的綁定、個人的 1 級免費名額、玩家的重生點[/td][td]private.txt — Zomboid/mod_storage/minidoracatsafehousefor42/MinidoracatSafehouse/<伺服器名>/ (42.23+) / Zomboid/Lua/MinidoracatSafehouse/<伺服器名>/ (42.22)[/td][/tr]
 [tr][td]接管舊安全屋的記錄[/td][td]同資料夾的 migration-completion.txt[/td][/tr]
-[tr][td]當機補回用的建立記錄[/td][td]同資料夾的 crash-journal.txt（開機時沒有要補的就清掉）[/td][/tr]
+[tr][td]當機補回用的建立記錄[/td][td]同資料夾的 crash-journal.txt（開機核對完、不必再補時只留最大編號）[/td][/tr]
 [tr][td]管理員設的禁建區與道路豁免區[/td][td]同資料夾的 zones.json（可以手改，見下面）；舊版的 zones.txt 第一次開機時自動搬進 zones.json，原檔留著不動；同資料夾的 zones-migration.txt 是搬檔用的紀錄，不要改也不要刪[/td][/tr]
 [tr][td]被玩家改過的道路格原本的路面[/td][td]同資料夾的 roads-<存檔名>.txt[/td][/tr]
 [tr][td]稽核記錄[/td][td]Zomboid/Logs/*_MinidoracatSafehouse.txt（一個事件一行；拒絕類事件每分鐘彙總一行）[/td][/tr]
 [/table]
 [list]
-[*] [b]備份與還原[/b]：處理存檔時，Zomboid/Lua/MinidoracatSafehouse/<伺服器名>/ 要一起處理。
-[*] [b]換地圖[/b]：同一個伺服器名稱換了地圖時，刪掉 roads-<存檔名>.txt，不然新地圖會照舊地圖的道路紀錄判定。
+[*] 路徑從伺服器資料夾（通常是 Zomboid）算起。42.23 逐檔優先讀新位置，沒有才讀 Lua。手改 zones.json 前先看區域視窗顯示的位置。不要刪新檔，否則舊設定可能重新生效。
+[*] 升級或還原前先關服，把世界存檔、設定、模組清單和兩處安全屋資料夾一起備份，包含 .state.txt、.before.txt 和 .guard.txt 等附檔。還原時先移走現有資料，再放回同一時間點的整套備份。不要混用不同日期的檔案或兩邊同時寫，否則已放棄的屋可能又回來。
+[*] 無法先寫下中斷標記時，伺服器會擋下可能蓋掉原路的建造或鏟地動作，請檢查檔案權限與剩餘空間。
+[*] 檔案讀不完、寫入中斷，或兩處都有同名紀錄卻沒有相符的完成標記時，請保留兩份，核對權限和伺服器記錄，還原確認完整的備份後重開。退回舊版要用升級前的整套備份；若要保留之後的變更，先離線核對新增的屋、身分綁定等資料。
+[*] 即使沒啟用「避開道路」，紀錄異常時也會暫停在未記錄的原路上建造和鏟地，包括放牆或家具。WRITE_LOST 可能只是完成標記沒寫妥；請先保全現場，無法核實時再還原事發前的整套備份。原版屋顯示「來源待核對」時，請查閱備份；系統不會自動接管後來新增的屋。
+[*] 另開新世界請用新的伺服器名稱或獨立資料夾。必須沿用名稱時，先關服，把兩處該伺服器的整個安全屋資料夾連同附檔移到別處封存。只移走道路檔不夠：舊屋可能被補回，舊重生點和區域也可能沿用。要保留的設定請逐項核對後重新設定。
 [*] [b]手改 zones.json[/b]：存檔後約 5～10 秒自動套用（伺服器每 5 秒看一次，連兩次讀到一樣的內容才套用，存到一半不會被讀進去），也可以在區域視窗按〔重新載入〕馬上套用；套用後線上的管理員會收到「已套用 zones.json（新增、刪除、修改各幾個）」。格式：[code]{"zones": [{"id": 1, "kind": "nobuild", "name": "Spawn road", "rects": [{"x": 10600, "y": 9300, "w": 40, "h": 12}]}, {"id": 2, "kind": "roadexempt", "name": "Clover Lake base", "rects": [{"x": 5800, "y": 12250, "w": 122, "h": 96}]}]}[/code]每筆四個欄位都要填，多寫別的欄位整份不套用：id 是 1～999999999 之間不重複的整數（不必連號）、kind 是 nobuild（禁建區）或 roadexempt（道路豁免區）、name、rects（1～8 塊，每塊 x、y 是左上角，w、h 是寬高；各塊不能重疊、要連成一片、不能圍出洞，外框每邊最多 1000 格）。JSON 不能寫註解；在遊戲裡新增或刪除時整份會重寫成一筆一行。
 [*] [b]zones.json 有錯[/b]：開服中改壞了，整份不套用，兩種區都照上一份，線上的管理員收到一則提示；區域視窗最上面寫出錯在哪（第幾行、第幾筆、哪個欄位），檔案沒修好之前遊戲內不能新增或刪除，免得蓋掉你手改的內容。開機時就是壞的：沒有上一份可以照，建立安全屋先暫停（管理員面板的「狀態」頁會寫），修好後自動恢復，不必重開服。第一次開機從舊的 zones.txt 搬不過來時也一樣暫停，區域視窗會寫怎麼處理。
-[*] [b]要清空全部區域[/b]：把內容改成 [code]{"zones":[]}[/code]，不要刪檔。開服中刪掉 zones.json 會照上一份，在遊戲裡新增或刪除一區就會照目前的清單重建檔案；沒重建就重開服，會從舊的 zones.txt（如果還在）重新搬一次，之後才加的區和全部道路豁免區都會不見，沒有舊檔就變成空的。
+[*] [b]要清空全部區域[/b]：把內容改成 [code]{"zones":[]}[/code]，不要刪檔。
 [*] [b]規則[/b]：存在伺服器的沙盒設定檔，見「沙盒選項與預設值」。
 [/list]
 === ⚠️ 已知限制

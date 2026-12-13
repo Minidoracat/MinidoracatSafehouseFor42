@@ -171,6 +171,37 @@ return function(T)
     check(res.ok and res.claimId > fid, "再當機一次（存檔仍是建立前）：下一間的 claimId 仍大於 " .. fid
         .. "（實際 " .. tostring(res.claimId) .. "）")
 
+    T.section("放棄後只存了原生：拆掉後未存檔又當機，不能當成孤屋補回")
+    boot()
+    empty = save()
+    fay = T.player({ name = "fay", x = 605, y = 605, items = { D1 } })
+    fid = create(fay, rect(600, 600, 10, 10)).claimId
+    local torn = save()
+    torn.gmd = empty.gmd
+    release(fay, fid)
+    crash(torn)
+    crash(torn)
+    check(house(fid) == nil and R.get(fid) == nil and recovered() == 0 and kinds() == "HCX", "重播兩次仍拆殘留原生、不復活")
+
+    T.section("放棄後世界回滾，還有別串未確認：重畫再重啟仍能讀回")
+    for _, legacy in ipairs({ false, true }) do
+        boot()
+        local p = T.player({ name = "robin", x = 605, y = 605, items = { D1 } })
+        local a = create(p, rect(600, 600, 10, 10)).claimId
+        waitInv()
+        local snap = save()
+        check(release(p, a).ok, "放棄存檔裡的屋")
+        local q = T.player({ name = "ben", x = 705, y = 705, items = { D1 } })
+        local b = create(q, rect(700, 700, 10, 10)).claimId
+        crash(snap)
+        p = T.player({ name = "robin", x = 605, y = 605 })
+        if legacy then J.byId[a] = nil end   -- 舊版會重寫第一間的 C、I
+        local changed = redraw(p, a, rect(601, 601, 10, 10))
+        check(changed.ok and kinds() == (legacy and "HCIXCCIC" or "HCIXCC"), "放棄後重畫的交易鏈 " .. kinds())
+        crash(snap)
+        check(R.ready() and R.get(a) and R.get(b) and not R.get(changed.claimId), "回滾重畫不誤封存檔或丟失待確認屋")
+    end
+
     T.section("有補回時檔案整份留著：同一份裡已放棄的串照樣不補")
     local MANY = { Tier1FreeSlots = 3 }
     boot({ sandbox = MANY })
@@ -277,11 +308,12 @@ return function(T)
         and R.get(5) ~= nil and R.get(5).quarantineReason == "CRASH_UNCONFIRMED",
         "接管的舊屋拿 6、檔裡的 5 補回（" .. tostring(zed and zed.owner) .. "）")
 
-    T.section("壞行略過；讀不開或太長：不補也不改檔，只抬 claimId")
+    T.section("壞行、讀不開或太長：不補也不改檔，不拿不可信的編號")
     boot({ beforeStart = function()
         T.files[journalFile()] = { lines = { "garbage", "C\tx", "I\t1\textra" } }
     end })
-    check(T.logged("BAD_LINES") and kinds() == "H" and #R.listAll() == 0, "壞行：audit BAD_LINES、略過、清成高水位")
+    check(T.logged("BAD_LINES") and #lines() == 3 and lines()[1] == "garbage" and not R.ready() and #R.listAll() == 0,
+        "壞行：audit BAD_LINES，保留原檔並停止配號")
     local seven = "C\t7\t7\tamy\t1\tdeed\t1700000000000\t900,900,10,10,-\tAmy"
     boot({ beforeStart = function()
         T.files[journalFile()] = { lines = { seven, "I\t7" } }
@@ -295,6 +327,55 @@ return function(T)
     check(R.get(7) == nil and T.logged("TOO_LONG") and #lines() == 3 and R.md.nextClaimId > 7,
         "超過上限：不照前段補（後段才是 X）、不改檔、claimId 照樣抬")
 
+    do
+        boot({ beforeStart = function() T.files[journalFile()] = { lines = { "H\t4" }, noLF = true } end })
+        check(not R.ready() and kinds() == "H", "高水位截斷於 LF 之前：拒絕黏行")
+        boot({ beforeStart = function() T.files[journalFile()] = { lines = { "H\t1700000000000" } } end })
+        check(not R.ready() and R.md.nextClaimId == 1, "錯把時間當編號：不污染世界高水位")
+        boot()
+        local p = T.player({ name = "erin", x = 505, y = 505, items = { D1 } })
+        local claim = create(p, rect(500, 500, 10, 10)).claimId
+        T.failWrites = true
+        local refused = release(p, claim)
+        T.failWrites = false
+        check(refused.code == "SAVE_FAILED" and R.get(claim).lifecycle == "active" and not R.ready()
+            and house(claim) and not R.tomb(claim), "X 寫入失敗：恢復保護、不回成功、擋下後續交易")
+        boot({ beforeStart = function() T.files[journalFile()] = { lines = { "H\t999999999" } } end })
+        p = T.player({ name = "erin", x = 505, y = 505, items = { D1 } })
+        check(create(p, rect(500, 500, 10, 10)).code == "SAVE_FAILED" and not house(1000000000), "編號耗盡不產生無法辨識的屋")
+        boot()
+        local before = save()
+        p = T.player({ name = "erin", x = 505, y = 505, items = { D1 } })
+        claim = create(p, rect(500, 500, 10, 10)).claimId
+        T.failWrites = true
+        waitInv()
+        T.failWrites = false
+        check(R.ready() and kinds() == "HC", "預寫尚未開始：暫時失敗不誤記 I")
+        T.tick(60)
+        check(kinds() == "HCI" and release(p, claim).ok and kinds() == "HCIX", "重試 I 後真正放棄寫 X")
+        for i = 1, 2 do
+            crash(before)
+            check(not house(claim) and not R.get(claim), "放棄成功後回到建立前世界不復活 #" .. i)
+        end
+        boot({ beforeStart = function() T.files[journalFile()] = { lines = { seven } } end })
+        local admin = T.player({ name = "boss", admin = true })
+        T.failWrites = true
+        local forced = T.cmd(admin, "adminRecover", { claimId = 7, action = "release" })
+        T.failWrites = false
+        check(forced.code == "SAVE_FAILED" and not R.tomb(7) and R.get(7).lifecycle == "quarantined" and not R.ready()
+            and R.get(7).quarantineReason == "CRASH_UNCONFIRMED" and #T.broadcastsOf("nativeRemove") == 1,
+            "管理員強制放棄：X 寫敗保留隔離原因、同步原生移除、不報成功")
+        boot()
+        p = T.player({ name = "erin", x = 505, y = 505, items = { D1 } })
+        claim = create(p, rect(500, 500, 10, 10)).claimId
+        T.failWrites = true
+        MSH.Lifecycle.rebuild = function() return nil, "OVERLAP" end
+        refused = release(p, claim)
+        T.failWrites = false
+        check(refused.code == "SAVE_FAILED" and not house(claim) and #T.broadcastsOf("nativeRemove") == 1
+            and R.get(claim).lifecycle == "quarantined", "一般放棄：原生補建也失敗時同步移除")
+    end
+
     T.section("寫不了檔：建立照樣成功、記 audit")
     boot()
     local hal = T.player({ name = "hal", x = 1005, y = 1005, items = { D1 } })
@@ -305,7 +386,7 @@ return function(T)
     end
     res = create(hal, rect(1000, 1000, 10, 10))
     R.writeLines = origWrite
-    check(res.ok and R.get(res.claimId) ~= nil and T.logged("JOURNAL_FAILED") and kinds() == "H",
+    check(res.ok and R.get(res.claimId) ~= nil and T.logged("JOURNAL_FAILED") and kinds() == "H" and not R.ready(),
         "寫不了：建立成功、audit JOURNAL_FAILED")
 
     T.section("用地契升級：等級變了就重新等 I；新地契的 I 之前當機補回成 CRASH_UNCONFIRMED")
@@ -375,6 +456,29 @@ return function(T)
             return #live == 1 and R.get(old) ~= nil and R.get(old).lifecycle == "active" and house(old) ~= nil
                 and quarantined == 0 and T.logged("UPGRADE_ROLLED_BACK") == audit
         end
+        do
+            boot({ sandbox = sb })
+            local p = T.player({ name = "rosie", x = 805, y = 805, items = { D1, D2 } })
+            local old = create(p, rect(800, 800, 10, 10)).claimId
+            waitInv()
+            local saved = save()
+            local function up()
+                return T.cmd(p, "redraw", { claimId = old, rects = { rect(800, 800, 10, 10) },
+                    expectedRevision = R.get(old).revision, deedType = D2 })
+            end
+            local first = up()
+            waitInv()
+            check(first.ok and release(p, first.claimId).ok, "第一張二級地契確認後放棄")
+            local q = T.player({ name = "neal", x = 905, y = 905, items = { D1 } })
+            local other = create(q, rect(900, 900, 10, 10)).claimId
+            crash(saved, sb)
+            p = T.player({ name = "rosie", x = 805, y = 805, items = { D2 } })
+            local second = up()
+            crash(saved, sb)
+            check(second.ok and R.get(other) and rolledBack("rosie", old, { first.claimId, second.claimId }, true)
+                and not T.logged("confirmedTier"),
+                "回滾再升到同一級，第二次當機前沒有新 I：不沿用 X 前的確認")
+        end
         for _, c in ipairs({ { "usa", 1300, true, false }, { "usb", 1400, true, true }, { "usc", 1500, false, false },
             { "usd", 1600, false, true } }) do
             local label = (c[3] and "舊屋從存檔讀進來" or "建立後存過檔") .. (c[4] and "、背包確認後當機" or "、背包確認前當機")
@@ -424,6 +528,15 @@ return function(T)
             if confirm then waitInv() end
             return snap, ids, k
         end
+        do
+            local oldWorld, chain = fromSaveThen("torn", 1750, { false })
+            oldWorld.houses = save().houses
+            for round = 1, 2 do
+                crash(oldWorld, sb)
+                check(R.get(chain[1]).lifecycle == "active" and house(chain[1]) and not house(chain[2]) and
+                    not R.get(chain[2]) and recovered() == 0 and kinds() == "HCIC", "同級重畫只存原生、重播仍保留舊屋 #" .. round)
+            end
+        end
         local snap, ids, k = fromSaveThen("ufa", 1800, { false })
         check(k == "HCIC", "存檔讀進來的舊屋一般重新框選：也開一串（" .. tostring(k) .. "）")
         crash(snap, sb)
@@ -466,6 +579,7 @@ return function(T)
         for i, l in ipairs(ls) do
             if string.sub(l, 1, 1) == "C" then ls[i] = string.gsub(l, "\t[^\t]*$", "") end
         end
+        T.files[J.path() .. ".state.txt"] = nil
         check(#R.splitTabs(ls[2]) == 9, "舊版格式：C 行 9 欄")
         crash(before, sb)
         local orec = R.get(oid)

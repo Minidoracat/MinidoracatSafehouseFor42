@@ -3,7 +3,7 @@
 --   任何已登入的客戶端都能 ModData.request 整張表（GlobalModData.java:180-197），所以只放刻意公開的資料；
 --   客戶端 transmit 同 tag 時 Java 只觸發 OnReceiveGlobalModData、不寫回（GlobalModDataPacket.java:45-55），本 MOD 不聽這個事件。
 -- 私有資料（個人上限 overrides、身分綁定 bindings、重生點 spawns）不進 Global ModData 也不進沙盒，
--- 照 Economy ECIdentity 的做法以 append-only 文字檔存在 <cachedir>/Lua/ 下（getFileWriter 不回報 I/O 錯誤，寫失敗就不改記憶體）。
+-- 私有檔按行追加；42.23 起逐檔核對來源與提交結果，不把讀得到的舊檔當成追加目標。
 
 if isClient() then return end
 
@@ -183,7 +183,7 @@ end
 function R.init()
     local md = ModData.getOrCreate(MSH.TAG)
     R.md = md
-    R.readOnly = false
+    R.readOnly, R.recoveryBlocked = false, false
     if md.schemaVersion == nil and md.claims == nil then
         md.schemaVersion = MSH.SCHEMA
         md.protocolVersion = MSH.PROTOCOL
@@ -288,6 +288,8 @@ end
 -- claimId 單調遞增、不重用；交易失敗也會用掉（§4.2、§7.4）
 function R.allocId()
     local id = R.md.nextClaimId
+    -- 原生標記與網路指令只接受九位編號，耗盡也不能繞回重用。
+    if not R.ready() or id > 999999999 then return nil end
     R.md.nextClaimId = id + 1
     return id
 end
@@ -402,6 +404,11 @@ end
 
 -- 寫 released：整筆紀錄換成精簡 tombstone（本筆 Lua 物件照樣標 released，呼叫端還拿得到欄位）
 function R.markReleased(rec, reason, now)
+    if MSH.Journal and not MSH.Journal.released(rec, reason) then
+        rec.operation = nil
+        R.markQuarantined(rec, rec.quarantineReason or "SAVE_FAILED")
+        return false
+    end
     rec.lifecycle = LC.RELEASED
     rec.releasedAt = now
     rec.releaseReason = reason
@@ -411,7 +418,7 @@ function R.markReleased(rec, reason, now)
     R.md.claims[rec.claimId] = nil
     R.bumpGeneration()
     MSH.Audit.write("RELEASED", { actor = rec.owner, claimId = rec.claimId, code = reason })
-    if MSH.Journal then MSH.Journal.released(rec, reason) end   -- 當機補回不復活已放棄的屋（Journal.lua）
+    return true
 end
 
 -- 撤回 released（同一次指令內的反序回滾用，例：重畫的新屋建不起來時把舊屋寫回 active）
@@ -490,9 +497,17 @@ local function sidFromText(text)
     return n + 0.0
 end
 
+-- 歷史檔只檢查名稱結構；禁詞清單改動不能讓其他帳號停用。授權時仍用 validUsername。
+function R.storedName(s)
+    if type(s) ~= "string" or #s > MSH.LIMIT.USERNAME_CHARS or MSH.hasControl(s) then return false end
+    local name = MSH.trim(s)
+    return #name >= 2 and not string.find(s, "[;@%$,\\/%.'%?\"]")
+        and (name == "admin" or string.sub(string.lower(name), 1, 5) ~= "admin")
+end
+
 -- spawn 行的欄位（已切好的 f）：回 名字, 點 或 名字, false（刪除行）；不合格回 nil
 local function parseSpawn(f)
-    if f[2] ~= "spawn" or not MSH.validUsername(f[3]) then return nil end
+    if f[2] ~= "spawn" or not R.storedName(f[3]) then return nil end
     if #f == 4 then
         if f[4] ~= "-" then return nil end
         return f[3], false
@@ -503,21 +518,15 @@ local function parseSpawn(f)
     return f[3], { x = x, y = y, z = z }
 end
 
-local function splitLine(line)
-    local f = {}
-    for part in string.gmatch(line, "[^\t]+") do f[#f + 1] = part end
-    return f
-end
-
 local function applyLine(line)
-    local f = splitLine(line)
+    local f = R.splitTabs(line)
     if f[1] ~= "1" then return false end
-    if f[2] == "bind" and #f == 6 and MSH.validUsername(f[3]) then
+    if f[2] == "bind" and #f == 6 and R.storedName(f[3]) then
         local sid, at = sidFromText(f[4]), tonumber(f[6])
-        if sid == nil or at == nil then return false end
+        if sid == nil or not MSH.isFinite(at) or f[5] == "" then return false end
         R.bindings[f[3]] = { sid = sid, src = f[5], at = at }
         return true
-    elseif f[2] == "over" and #f == 4 and MSH.validUsername(f[3]) then
+    elseif f[2] == "over" and #f == 4 and R.storedName(f[3]) then
         local n = tonumber(f[4])
         if not MSH.isInt(n) then return false end
         if n < 0 then R.overrides[f[3]] = nil else R.overrides[f[3]] = n end
@@ -535,19 +544,21 @@ end
 -- 開服時讀一次；檔案存在卻讀不開就 fail closed（health blocked），不當成全新伺服器
 function R.loadPrivate()
     R.bindings, R.overrides, R.spawns, R.spawnSeen = {}, {}, {}, {}
-    R.privateUnreadable, R.privateBad = false, 0
-    local lines = R.readLines(R.privatePath(), 200000)
-    if lines == false then
-        R.privateUnreadable = true
-        MSH.log("private store unreadable: " .. R.privatePath())
-        return
+    R.privateUnreadable, R.privateBad = true, 0
+    local path = R.privatePath()
+    local lines = R.openLog(path, 200000)
+    if lines then
+        for _, line in ipairs(lines) do
+            if not applyLine(line) then R.privateBad = R.privateBad + 1 end
+        end
+        R.privateUnreadable = R.privateBad > 0 or #lines > 200000
     end
-    for _, line in ipairs(lines or {}) do
-        if not applyLine(line) then R.privateBad = R.privateBad + 1 end
-    end
+    if R.privateUnreadable then MSH.log("private store unreadable or damaged: " .. path) end
 end
 
-local function appendLines(lines) return R.writeLines(R.privatePath(), lines, true) end
+local function appendLines(lines)
+    return not R.privateUnreadable and R.writeLog(R.privatePath(), lines, true)
+end
 
 function R.binding(name)
     return R.bindings[name]
@@ -591,11 +602,12 @@ end
 -- 重新讀私有檔，回 名字 → 點（最後一行為準；刪除後是 false）；讀不到回 nil。只讀不改記憶體：
 -- getFileWriter 的 PrintWriter 寫失敗不丟錯（Respawn.migrateLegacy 用它確認真的寫進去了）
 function R.fileSpawns()
-    local lines = R.readLines(R.privatePath(), 200000)
-    if not lines then return nil end
+    if R.privateUnreadable then return nil end
+    local lines = R.readLines(R.privatePath(), 200001)
+    if not lines or #lines > 200000 then return nil end
     local out = {}
     for _, line in ipairs(lines) do
-        local f = splitLine(line)
+        local f = R.splitTabs(line)
         if f[1] == "1" then
             local name, pt = parseSpawn(f)
             if name ~= nil then out[name] = pt end
@@ -618,18 +630,37 @@ function R.setSpawn(name, pt)
     return true
 end
 
--- ===== 私有目錄的檔案讀寫（private.txt，以及同目錄遷移的 migration-completion.txt、當機補回的 crash-journal.txt）=====
--- getFileWriter／getFileReader 只碰 <cachedir>/Lua/ 底下，副檔名要在白名單內（LuaManager.java:1037，.txt 可以）。
+-- ===== 私有目錄：區域設定整份存；四種追加檔另走 openLog / writeLog =====
+local ROOT = "mod_storage/minidoracatsafehousefor42/"
+
+local function present(root, path)
+    return fileExists(getMyDocumentFolder() .. "/" .. root .. path)
+end
+
+-- 只回傳管理員可用的相對路徑。沒有檔案時顯示新建的位置。
+function R.displayPath(path)
+    if getModStorage ~= nil then
+        if present(ROOT, path) == false and present("Lua/", path) == true then return "Lua/" .. path end
+        return ROOT .. path
+    end
+    -- compat-4222: 穩定後刪舊引擎顯示分支，保留上方舊檔回讀路徑
+    return "Lua/" .. path
+end
 
 function R.privateFile(name)
     return (string.gsub(R.privatePath(), "private%.txt$", name))
 end
 
--- getFileWriter(path, createIfNull, append)：LuaManager.java:6687（UTF-8）；writeln：LuaManager.java:12820。
--- close() 才把內容交給作業系統（沒有 fsync）：伺服器程序當掉時，已 close 的行留在檔案裡
+-- PrintWriter 會吞寫入錯誤；呼叫端另核對磁碟，close 不等於 fsync。
 function R.writeLines(path, lines, append)
-    local writer
-    local opened = pcall(function() writer = getFileWriter(path, true, append) end)
+    local opened, writer = pcall(function()
+        if getModStorage ~= nil then
+            if append then return getModStorage():appender(path) end
+            return getModStorage():writer(path)
+        end
+        -- compat-4222: 穩定後刪 getFileWriter，保留 ModStorage 與驗寫
+        return getFileWriter(path, true, append)
+    end)
     if not opened or writer == nil then return false end
     local written = pcall(function()
         for _, line in ipairs(lines) do writer:writeln(line) end
@@ -638,24 +669,37 @@ function R.writeLines(path, lines, append)
     return written and closed
 end
 
+-- Kahlua MethodCaller 吞掉 Java 例外時沒有回傳值；正常 EOF 是一個 nil。
+local function checkedLine(...)
+    if select("#", ...) ~= 1 then error("readLine failed") end
+    return ...
+end
+
 -- 回傳行陣列（最多 max 行）；檔案不存在回 nil；存在卻讀不開回 false。選填第三個參數＝字數預算：累計（每行加換行 1）
 -- 超過就停止讀、關檔、回 false（手改的檔不必整份讀進記憶體才知道太大）。預算以行為單位：沒有換行的超大單行仍會先整行
 -- 讀進來；用到預算的檔都只有主機寫得到，不再細分
 function R.readLines(path, max, ...)
     local maxChars = ...
-    local reader
-    -- getFileReader 吞掉 IOException 回 nil（LuaManager.java:5910；UTF-8）；用 cacheFileExists（LuaManager.java:5571）分辨不存在與讀不開
-    local opened = pcall(function() reader = getFileReader(path, false) end)
-    if not opened or reader == nil then
-        local ok, exists = pcall(cacheFileExists, path)
-        if ok and not exists then return nil end
+    local opened, reader = pcall(function()
+        if getModStorage ~= nil then return getModStorage():reader(path) end
+        -- compat-4222: 穩定後刪 getFileReader，保留 ModStorage
+        return getFileReader(path, false)
+    end)
+    if not opened then return false end
+    if reader == nil then
+        local ok, exists = pcall(function()
+            if getModStorage ~= nil then return getModStorage():exists(path) end
+            -- compat-4222: 穩定後刪 cacheFileExists，保留精確的缺檔檢查
+            return cacheFileExists(path)
+        end)
+        if ok and exists == false then return nil end
         return false
     end
     local lines, chars, over = {}, 0, false
     -- readLine 也會丟 IOException：讀到一半壞掉一樣回 false（讀不開），不讓例外中斷開服的載入、留下讀了一半當成讀完的資料
     local read = pcall(function()
         while #lines < max do
-            local line = reader:readLine()
+            local line = checkedLine(reader:readLine())
             if line == nil then break end
             if maxChars ~= nil then
                 chars = chars + #line + 1
@@ -670,6 +714,170 @@ function R.readLines(path, max, ...)
     pcall(function() reader:close() end)
     if not read or over then return false end
     return lines
+end
+
+local function atDestination(path)
+    if getModStorage ~= nil then return present(ROOT, path) end
+    -- compat-4222: 穩定後刪 Lua 寫入根，保留 RC4 實體位置檢查
+    return cacheFileExists(path)
+end
+
+-- 先確認文字檔可開，避免舊版 getFileInput 在開檔失敗時沿用其他檔案的共用串流。
+local function fileSize(path)
+    local input
+    if getModStorage ~= nil then
+        input = getModStorage():dataInput(path)
+    -- compat-4222: 穩定後刪 getFileInput，保留 dataInput 和尾端 LF 驗證
+    else
+        local reader = getFileReader(path, false)
+        if not reader then return nil end
+        reader:close()
+        input = getFileInput(path)
+    end
+    if not input then return nil end
+    local ok, size = pcall(function()
+        local n = input:available()
+        if not n or n < 1 or input:skipBytes(n - 1) ~= n - 1 or input:read() ~= 10 then return nil end
+        return n
+    end)
+    local closed = pcall(function() input:close() end)
+    if ok and closed then return size end
+    return nil
+end
+
+local logs = {}
+local function statePath(path) return path .. ".state.txt" end
+
+-- 未寫過的新根可以從 Lua 讀。兩邊都有卻無提交記號，可能是舊版首筆遮蔽；不能猜哪份完整。
+local function inspect(path, lines)
+    local current = atDestination(path)
+    local legacy = getModStorage ~= nil and present("Lua/", path)
+    if type(current) ~= "boolean" or type(legacy) ~= "boolean" or (current or legacy) ~= (lines ~= nil) then return nil end
+    local marker = statePath(path)
+    local state = R.readLines(marker, 2)
+    if state == false then return nil end
+    local committed = atDestination(marker)
+    if type(committed) ~= "boolean" or (committed and not state) then return nil end
+    if not lines then
+        if not state then return { size = 0 } end
+        return nil
+    end
+    local size = fileSize(path)
+    if not size then return nil end
+    if state then
+        if committed ~= current or #state ~= 1 or state[1] ~= "ok:" .. size or not fileSize(marker) then return nil end
+    elseif current and legacy then
+        return nil
+    end
+    return { size = size, legacy = not current, marked = committed }
+end
+
+-- 缺檔回空表；不可信回 false；超限多回一行供稽核，但不開放寫入。
+function R.openLog(path, max)
+    logs[path] = nil
+    local lines = R.readLines(path, max + 1)
+    if lines == false or (lines and #lines == 0) then return false end
+    if lines and #lines > max then return lines end
+    local ok, log = pcall(inspect, path, lines)
+    if not ok or not log then
+        MSH.log("storage conflict or incomplete write; check both roots and " .. statePath(path))
+        return false
+    end
+    log.count, log.max = lines and #lines or 0, max
+    logs[path] = log
+    return lines or {}
+end
+
+local function verified(path, lines)
+    if not R.writeLines(path, lines, false) or atDestination(path) ~= true then return false end
+    local back = R.readLines(path, #lines + 1)
+    if not back or #back ~= #lines then return false end
+    for i, line in ipairs(lines) do if line ~= back[i] then return false end end
+    return true
+end
+
+function R.writeGuard(path, value)
+    local ok, saved = pcall(verified, path .. ".guard.txt", { value })
+    return ok and saved
+end
+
+-- .state.txt 先存這一批（非 ok 即未提交），讀回後才碰主檔；中斷保留現場，不刪新檔露出舊紀錄。
+-- 新舊根第一次切換才整份核對。平時用同一 writer 寫出的批次位元組數驗追加，避免每筆重掃五十萬行道路。
+local function commitLog(log, path, lines, append)
+    local marker = statePath(path)
+    if log.size == 0 then
+        if atDestination(path) ~= false or (getModStorage ~= nil and present("Lua/", path) ~= false) then return false end
+    else
+        if atDestination(path) ~= (not log.legacy) then return false end
+        local size = fileSize(path)
+        if not size then return false, true end
+        if size ~= log.size then return false end
+    end
+    if log.marked then
+        local state = R.readLines(marker, 2)
+        if state == false then return false, true end
+        if not state or #state ~= 1 or state[1] ~= "ok:" .. log.size or atDestination(marker) ~= true then return false end
+    elseif atDestination(marker) ~= false then
+        return false
+    end
+    if not append and log.size > 0 and not log.legacy then
+        -- 清 H 前新根可能是唯一副本，驗過備份才准截斷。
+        local before = R.readLines(path, log.count + 1)
+        if not before or #before ~= log.count or not verified(path .. ".before.txt", before) then return false end
+    end
+    if not verified(marker, lines) then
+        -- 主檔還沒動，且舊提交仍完整或從未建立標記，才可重試。
+        local state = R.readLines(marker, 2)
+        if log.marked then
+            return false, atDestination(marker) == true and state and #state == 1 and state[1] == "ok:" .. log.size
+        end
+        -- 升級前就有提交標記時，讀到的是未動過的舊根，仍須對得上原主檔。
+        local intact = state == nil or (log.legacy and state and #state == 1 and state[1] == "ok:" .. log.size)
+        return false, atDestination(marker) == false and intact
+    end
+    local batch = fileSize(marker)
+    if not batch then return false end
+    local base = 0
+    if append and log.legacy then
+        local history = R.readLines(path, log.count + 1)
+        if not history or #history ~= log.count or not verified(path, history) then return false end
+        base = fileSize(path)
+        if not base then return false end
+    elseif append then
+        base = log.size
+    end
+    if not R.writeLines(path, lines, append) or atDestination(path) ~= true then return false end
+    local size = fileSize(path)
+    if size ~= base + batch then return false end
+    if not verified(marker, { "ok:" .. size }) or not fileSize(marker) then return false end
+    log.legacy, log.size, log.marked = false, size, true
+    return true
+end
+
+function R.writeLog(path, lines, append)
+    local log = logs[path]
+    if not log then return false end
+    local count = (append and log.count or 0) + #lines
+    if count > log.max then return false end
+    local ok, saved, retry = pcall(commitLog, log, path, lines, append)
+    if not ok or not saved then
+        if ok and retry then return false, true end
+        logs[path] = nil
+        MSH.log("storage write not confirmed; writes stopped: " .. path)
+        if path == R.privatePath() then
+            R.privateUnreadable = true
+            MSH.Health.evaluate(getTimestampMs())
+        end
+        return false
+    end
+    log.count = count
+    return true
+end
+
+-- 高水位不明時連接管與孤屋修復都不能先拿號碼。
+function R.blockRecovery()
+    R.recoveryBlocked, R.readOnly = true, true
+    MSH.Health.evaluate(getTimestampMs())
 end
 
 -- 一行切成欄位（tab 分隔、保留空欄）

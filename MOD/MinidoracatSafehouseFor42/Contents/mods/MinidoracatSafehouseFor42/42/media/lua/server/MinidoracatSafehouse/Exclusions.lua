@@ -182,20 +182,48 @@ local function roadsPath()
     return MSH.Registry.privateFile("roads-" .. string.gsub(world, "[^%w_%-]", "_") .. ".txt")
 end
 
--- 第一次用到時讀檔（E.roadRecs[x][y]＝圖塊名或 false）；讀不開照沒有紀錄判、之後照樣附加
+local function reportLost(path)
+    MSH.Audit.write("ROADS_FILE", { code = "WRITE_LOST" })
+    MSH.Audit.alertAdmins("ROAD_LOST", MSH.Registry.displayPath(path))
+end
+
+-- 區塊可能比世界資料先存。原生動作前把中斷標記寫到磁碟，不能靠事後的 GMD 旗標。
+local guarded
+local function finishGuard(path)
+    if not guarded then return true end
+    if not MSH.Registry.writeGuard(path, "ok") then return false end
+    guarded = nil
+    return true
+end
+
+-- 只有能證明還沒碰主檔的批次才重試一次；下一個 tick 前有人用到就提前重試。
+local pendingRoads
 local function roadStore()
     local store = E.roadRecs
+    if pendingRoads then
+        local R, path = MSH.Registry, roadsPath()
+        if R.writeLog(path, pendingRoads, true) and finishGuard(path) then
+            E.roadWritable, R.md.roadWriteLost = true, nil
+        else
+            reportLost(path)
+        end
+        pendingRoads = nil
+    end
     if store ~= nil then return store end
     store = {}
     E.roadRecs = store
-    local path = roadsPath()
-    local lines = MSH.Registry.readLines(path, E.ROADS_MAX_LINES + 1)
+    local path, md = roadsPath(), MSH.Registry.md
+    local guard = MSH.Registry.readLines(path .. ".guard.txt", 2)
+    local lost = (md and md.roadWriteLost) or (guard ~= nil and (not guard or #guard ~= 1 or guard[1] ~= "ok"))
+    if lost then reportLost(path) end
+    E.roadWritable = false
+    local lines = MSH.Registry.openLog(path, E.ROADS_MAX_LINES)
     if lines == false then
         MSH.Audit.write("ROADS_FILE", { code = "FILE_UNREADABLE" })
+        MSH.Audit.alertAdmins("ROAD_FILE", MSH.Registry.displayPath(path))
         MSH.log("road record file unreadable, tiles recorded before this boot are not applied: " .. path)
         return store
     end
-    lines = lines or {}
     local bad = 0
     for i = 1, math.min(#lines, E.ROADS_MAX_LINES) do
         local f = MSH.Registry.splitTabs(lines[i])
@@ -204,10 +232,13 @@ local function roadStore()
             local row = store[x] or {}
             store[x] = row
             if row[y] == nil then row[y] = f[4] ~= "-" and f[4] end
-        elseif lines[i] ~= "" then
+        else
             bad = bad + 1
         end
     end
+    E.roadWritable = bad == 0 and #lines <= E.ROADS_MAX_LINES
+    if not E.roadWritable then MSH.Audit.alertAdmins("ROAD_FILE", MSH.Registry.displayPath(path)) end
+    if lost then E.roadWritable = false end
     if bad > 0 then MSH.Audit.write("ROADS_FILE", { code = "BAD_LINES", detail = "n=" .. bad }) end
     if #lines > E.ROADS_MAX_LINES then MSH.Audit.write("ROADS_FILE", { code = "TOO_LONG", detail = "max=" .. E.ROADS_MAX_LINES }) end
     return store
@@ -240,13 +271,25 @@ local function surfaceRoad(floor)
 end
 
 -- 建造、鏟土（Permissions 包的 Actions.build、ISShovelGround.complete）前：z=0 各格原本的路（surfaceRoad），
--- 不算回 false。cells 扁平 x, y…，回扁平 x, y, 圖塊名或 false…（已有紀錄的格子 keepRoads 不看）
+-- 不算回 false。已有原始紀錄不用再預寫；回 nil 時呼叫端不能改地板。
 function E.roadTiles(cells)
-    local cell, out = getCell(), {}
+    local cell, out, protect = getCell(), {}, false
     for i = 1, #cells, 2 do
         local sq = cell:getGridSquare(cells[i], cells[i + 1], 0)
         local n = #out
-        out[n + 1], out[n + 2], out[n + 3] = cells[i], cells[i + 1], surfaceRoad(sq and sq:getFloor()) or false
+        local name = surfaceRoad(sq and sq:getFloor())
+        out[n + 1], out[n + 2], out[n + 3] = cells[i], cells[i + 1], name or false
+        if name and not protect and recordAt(roadStore(), cells[i], cells[i + 1]) == nil then protect = true end
+    end
+    if protect then
+        local R = MSH.Registry
+        if guarded or not E.roadWritable or not (R.ready() or R.recoveryBlocked) then return nil end
+        local path = roadsPath()
+        if not R.writeGuard(path, "pending") then
+            MSH.Audit.throttled("EXCL|guard", 60000, "ROADS_FILE", { code = "GUARD_FAILED" }, getTimestampMs())
+            return nil
+        end
+        guarded = out
     end
     return out
 end
@@ -255,7 +298,9 @@ end
 -- 照樣對）；現在是主要道路就不記（更新前倒的碎石鏟回原本的主要道路時，倒上去那層不能記成原本的路）。
 -- 原本不是路、現在的地板是路（草地倒碎石）→ 記 false，倒上去的碎石不算路、之後鏟回或蓋掉也不會被當成原本的路
 function E.keepRoads(tiles)
-    local cell, store, lines = getCell(), roadStore(), {}
+    local R = MSH.Registry
+    if not R.ready() and not R.recoveryBlocked then return end
+    local cell, store, lines, lost = getCell(), roadStore(), {}, false
     for i = 1, #tiles, 3 do
         local x, y, name = tiles[i], tiles[i + 1], tiles[i + 2]
         if recordAt(store, x, y) == nil then
@@ -268,15 +313,33 @@ function E.keepRoads(tiles)
                 rec = false
             end
             if rec ~= nil then
-                store[x] = store[x] or {}
-                store[x][y] = rec
-                lines[#lines + 1] = string.format("R\t%.0f\t%.0f\t%s", x, y, rec or "-")   -- 同 Journal num：不寫成小數
+                -- 失讀後看到的路只能用來擋，泥土不能證明原本沒有路。
+                if E.roadWritable or rec then
+                    store[x] = store[x] or {}
+                    store[x][y] = rec
+                end
+                if E.roadWritable then
+                    lines[#lines + 1] = string.format("R\t%.0f\t%.0f\t%s", x, y, rec or "-")
+                else
+                    lost = true
+                end
             end
         end
     end
-    if #lines > 0 and not MSH.Registry.writeLines(roadsPath(), lines, true) then
-        MSH.Audit.throttled("EXCL|roadsWrite", 60000, "ROADS_FILE", { code = "WRITE_FAILED" }, getTimestampMs())
+    if #lines == 0 and not lost and guarded ~= tiles then return end
+    local path = roadsPath()
+    if not lost then
+        local saved, retry = true, false
+        if #lines > 0 then saved, retry = R.writeLog(path, lines, true) end
+        if saved and (guarded ~= tiles or finishGuard(path)) then return end
+        if retry then pendingRoads = lines end
     end
+    -- 日誌讀不開時仍認得世界格式。地板已改，世界只記有漏寫，不記座標。
+    local first = not R.md.roadWriteLost
+    E.roadWritable, R.md.roadWriteLost = false, true
+    if pendingRoads then MSH.Audit.alertAdmins("ROAD_FILE", R.displayPath(path))
+    elseif first then reportLost(path) end
+    MSH.Audit.throttled("EXCL|roadsWrite", 60000, "ROADS_FILE", { code = "WRITE_FAILED" }, getTimestampMs())
 end
 
 -- kind 與 name 那一類取較嚴的（只算勾選的類別；主要道路不吃住宅近區放寬）
@@ -380,6 +443,7 @@ function E.roads(rects, cfg, exempt)
     local near, lots   -- 第一次遇到非主要道路的勾選類別才查（每次 roads 最多一次）
     local rooms        -- 第一次遇到道路格才查
     local hit, st      -- 第一個違規格（回傳的 detail）與合併矩形的狀態
+    local unknown = false
     local boxes = exempt ~= nil and sortBoxes(exempt) or nil
     for _, rect in ipairs(rects) do
         local scan = Rect.expand(rect, cfg.roadMargin)
@@ -397,6 +461,7 @@ function E.roads(rects, cfg, exempt)
                     skip = ex[k] ~= nil and x >= ex[k]
                 end
                 if not skip then
+                    if guarded or not E.roadWritable then unknown = true end
                     local sq = cell:getGridSquare(x, y, 0)
                     if sq == nil and hit == nil then return CODE.NOT_LOADED, { x = x, y = y } end
                     -- getFloor：IsoGridSquare.java:4637（第一個 solidfloor 物件）；沒有地板時照紀錄
@@ -432,6 +497,7 @@ function E.roads(rects, cfg, exempt)
         end
     end
     if hit ~= nil then return CODE.ROAD, hit end
+    if unknown then return CODE.ROAD_FILE end
     return nil
 end
 
@@ -482,10 +548,12 @@ function E.status()
     return { resourceApi = resourceApi() ~= nil, parkingApi = parkingApi() ~= nil }
 end
 
+MSH.Srv.hook("tick", "roadRetry", function() if pendingRoads then roadStore() end end, nil)
+
 -- 房間資料模式開服就先開始背景掃描（MiniMap 守衛範本 addon-api.md:803-804；不呼叫也行，第一次查詢回 pending）
 MSH.Srv.hook("serverStarted", "exclusionsPrepare", function()
     local R = resourceApi()
     if R == nil then return end
     local cfg = MSH.Settings.get()
     if cfg.avoidResources and cfg.resourceRule == RULE.ROOMS then R.prepare("rooms") end
-end)
+end, nil)

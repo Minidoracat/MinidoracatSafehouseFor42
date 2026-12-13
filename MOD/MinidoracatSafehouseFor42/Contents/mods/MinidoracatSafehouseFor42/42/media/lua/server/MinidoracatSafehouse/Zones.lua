@@ -23,8 +23,8 @@
 --   錯誤碼 MIGRATE；讀回解析不了或對不上時把 zones.json 改寫成一行說明（Z.MIGRATE_NOTE，不是 JSON）。跨重開的保護靠紀錄檔
 --   zones-migration.txt：寫 zones.json 之前先寫 pending（讀回確認），讀回對上才改 done；開服時紀錄不是 done、zones.txt 也在，
 --   就把 zones.json 和 zones.txt 逐筆再比一次，一樣才採用（說明行寫不進去時那份對不上的 JSON 不會被採用）。管理員手改後被
---   採用（輪詢、重新載入、寫入前同步）＝照他的意思，紀錄改 done。zones.txt 不動（回滾到舊版還讀得到；副作用是刪掉 zones.json
---   重開服會重新遷移，所以清空要寫 {"zones":[]}）。
+--   採用（輪詢、重新載入、寫入前同步）＝照他的意思，紀錄改 done。保留 zones.txt。刪掉新根的 JSON 可能使舊設定重現，
+--   修復時直接存入完整清單；清空要寫 {"zones":[]}。
 -- 編號只增不減：刪掉再新增不重用（Z.nextId 取檔案 next、最大編號＋1 與目前值的最大者）；上限 LIMIT.MAX_ZONE_ID。
 -- 玩家也看得到（使用者 2026-10-16「那玩家是不是也應該要可以從畫面上看到禁建區?」；客戶端 Ranges.lua）：
 --   公開查詢 zones（不限管理員、1 秒冷卻）回 { zones = Z.publicView(), rev = Z.rev }，只有編號、種類、名稱、各塊，不含壓到的
@@ -59,8 +59,10 @@ Z.MAX_LINES = 10000
 Z.MAX_CHARS = 1000000  -- 整份文字的字數上限（MOD 自己寫的 100 區約 20 KB）；超過算讀不開
 Z.WATCH_MS = 5000       -- 輪詢 zones.json 的間隔；連兩次相同才採用，所以存檔後 5–10 秒生效
 Z.AUDIT_IDS = 5         -- ZONES_RELOAD 的 detail 最多列幾個變動的編號
-Z.MIGRATE_NOTE = "zones.txt migration failed: the written file did not match. Delete this file and restart the server to retry;"
+local OLD_NOTE = "zones.txt migration failed: the written file did not match. Delete this file and restart the server to retry;"
     .. " zones.txt is unchanged."
+Z.MIGRATE_NOTE = "zones.txt migration failed. Back up both folders. Do not delete this file."
+    .. " Save the complete zone list as zones.json at the path shown in the zone window. zones.txt is unchanged."
 
 -- 磁碟狀態不是文字時的標記（readDisk）：table，不會和任何文字相等
 local MISSING, UNREADABLE = { "MISSING" }, { "UNREADABLE" }
@@ -167,7 +169,7 @@ end
 function Z.parse(text)
     if text == MISSING then return nil, { code = "MISSING" } end
     if type(text) ~= "string" then return nil, { code = "UNREADABLE" } end
-    if text == Z.MIGRATE_NOTE then return nil, { code = "MIGRATE" } end
+    if text == Z.MIGRATE_NOTE or text == OLD_NOTE then return nil, { code = "MIGRATE" } end
     -- 解碼器的例外（沒想到的輸入）也當成壞檔：不然逃出 take，Z.pending 留著每輪重試、開服時沒有 fileError
     local okDecode, doc, jerr = pcall(J.decode, text)
     if not okDecode then
@@ -633,7 +635,7 @@ end
 -- 管理員回覆共用的欄位（adminZones 同形）：清單、上限、讀不開、版本、檔案狀態
 local function listFields(fields)
     fields.zones, fields.max, fields.unreadable, fields.rev = Z.view(), LIMIT.MAX_ZONES, Z.unreadable, Z.rev
-    fields.file = { path = Z.path(), appliedAt = Z.appliedAt, error = Z.fileError }
+    fields.file = { path = MSH.Registry.displayPath(Z.path()), appliedAt = Z.appliedAt, error = Z.fileError }
     return fields
 end
 

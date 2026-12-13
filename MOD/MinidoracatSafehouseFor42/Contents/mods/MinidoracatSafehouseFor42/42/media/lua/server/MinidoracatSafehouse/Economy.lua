@@ -470,14 +470,16 @@ end
 -- 評估有付費屋的等級、觀察中的等級，以及 extra（通知點名的等級：沒有付費屋也要把結束的名額記下，之後不再算）
 function E.evaluate(owner, now, sends, extra)
     local cfg = MSH.Settings.get()
+    local unknownFree = MSH.Registry.privateUnreadable
     local by, s = MSH.Claims.paidClaims(owner, cfg)
     for _, rec in ipairs(MSH.Registry.byOwner(owner)) do
-        if rec.lifecycle == LC.LAPSED and (rec.source == SRC.LEGACY or s.ids[rec.claimId]) then
+        if rec.lifecycle == LC.LAPSED and (rec.source == SRC.LEGACY or (s.ids[rec.claimId] and not (unknownFree and rec.deedTier == 1))) then
             restore(rec, "FREE_SLOT", sends)
         end
     end
     local w = E.watch[owner]
-    for t = 1, MSH.MAX_TIER do
+    -- 個人免費上限未知時，不能把 1 級屋當付費屋停用，也不能把到期事件記為已處理。
+    for t = unknownFree and 2 or 1, MSH.MAX_TIER do
         if by[t] or (extra and extra[t]) or (w and w[t]) then E.evaluateTier(owner, t, by[t] or {}, now, cfg, sends) end
     end
     w = E.watch[owner]

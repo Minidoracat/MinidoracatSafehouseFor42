@@ -637,7 +637,7 @@ If you install this mod mid-save, the safehouses already in the save (made by Be
 [/list]
 [h3]Steps[/h3]
 [olist]
-[*] [b]One restart[/b]: stop the server and back up the whole save folder, the server settings file and Zomboid/Logs. Set the required options from "Server settings", remove Better Safehouse from Mods=, add this mod (after UI Library) and start the server.
+[*] [b]One restart[/b]: stop the server and back up the whole save folder, both safehouse folders (see below), the mod list, the server settings file and Zomboid/Logs. Set the required options from "Server settings", remove Better Safehouse from Mods=, add this mod (after UI Library) and start the server.
 [*] [b]Taken over at start[/b]: every safehouse without problems becomes this mod's safehouse, keeping its owner, area, name and members, and players can use it right away. The admin panel's Status tab shows the migration as "done" with how many were taken over and left as vanilla; the audit log has a MIGRATION_ADOPTED line.
 [*] [b]Waiting if something's missing[/b]: if the required settings aren't fixed or Better Safehouse is still in the mod list, nothing is taken over and the panel shows "waiting" with the reason; it happens automatically on the next start after you fix it. Meanwhile old safehouses keep vanilla protection.
 [/olist]
@@ -664,13 +664,13 @@ These stay where they are as vanilla safehouses; this mod doesn't manage them or
 [*] So many members that taking them over would crowd out future safehouses and shares (taken over oldest first, using at most half of the data space).
 [/list]
 [list]
-[*] [b]List[/b]: the skip lines in Zomboid/Lua/MinidoracatSafehouse/<server name>/migration-completion.txt.
+[*] [b]List[/b]: the skip lines in the safehouse folder listed below, in migration-completion.txt.
 [*] [b]They never expire[/b]: idle reclaim leaves them alone, and the vanilla expiry is off because SafeHouseRemovalTime must be 0, so they never go away on their own; the same goes for vanilla safehouses that appear after this mod is installed.
 [*] [b]Handling them[/b]: "Teleport" there to take a look, or "Release…" them, from the admin panel's Vanilla safehouses tab.
 [/list]
 [h3]Rolling back[/h3]
 [list]
-[*] [b]To undo the takeover[/b]: stop the server and restore the save, server settings file, mod list and Zomboid/Lua/MinidoracatSafehouse/<server name>/ from the step 1 backup.
+[*] [b]To undo the takeover[/b]: stop the server and restore the save, server settings file, mod list and both safehouse folders from the step 1 backup.
 [*] [b]Keep migration-completion.txt[/b]: crash repair needs it.
 [/list]
 === ⚙️ Before removing this mod
@@ -687,19 +687,23 @@ Server-side data:
 [tr][th]What[/th][th]Where[/th][/tr]
 [tr][td]Safehouse list (area, owner, sharing, status)[/td][td]global_mod_data.bin in the world save (readable by everyone: no Steam accounts or private data)[/td][/tr]
 [tr][td]The vanilla safehouses themselves[/td][td]map_meta.bin in the world save[/td][/tr]
-[tr][td]Account-to-Steam bindings, personal tier 1 free slots, players' respawn points[/td][td]Zomboid/Lua/MinidoracatSafehouse/<server name>/private.txt[/td][/tr]
+[tr][td]Account-to-Steam bindings, personal tier 1 free slots, players' respawn points[/td][td]private.txt — Zomboid/mod_storage/minidoracatsafehousefor42/MinidoracatSafehouse/<server name>/ (42.23+) / Zomboid/Lua/MinidoracatSafehouse/<server name>/ (42.22)[/td][/tr]
 [tr][td]Takeover records[/td][td]migration-completion.txt in the same folder[/td][/tr]
-[tr][td]Creation records for crash recovery[/td][td]crash-journal.txt in the same folder (cleared at start-up when there's nothing to restore)[/td][/tr]
+[tr][td]Creation records for crash recovery[/td][td]crash-journal.txt in the same folder (only the highest ID remains after a verified replay with nothing to recover)[/td][/tr]
 [tr][td]No-build and road-exempt zones set by admins[/td][td]zones.json in the same folder (hand-editable, see below); an old zones.txt is moved into zones.json at the first start-up and the original is left as it is; zones-migration.txt in the same folder records that move, so do not edit or delete it[/td][/tr]
 [tr][td]Original surface of road tiles players changed[/td][td]roads-<save name>.txt in the same folder[/td][/tr]
 [tr][td]Audit log[/td][td]Zomboid/Logs/*_MinidoracatSafehouse.txt (one line per event; refusals summed up once a minute)[/td][/tr]
 [/table]
 [list]
-[*] [b]Backups and restores[/b]: include Zomboid/Lua/MinidoracatSafehouse/<server name>/ whenever you handle the save.
-[*] [b]Changing maps[/b]: if you switch to a different map under the same server name, delete roads-<save name>.txt, or the new map is judged by the old map's road records.
+[*] Paths are relative to the server cache (usually Zomboid). For each file, 42.23 reads the new location first. If missing, it can still read Lua. Edit only the active zones.json shown in the zone window. Never delete a new file to reveal the old one.
+[*] Before upgrading or restoring, stop the server and back up the world, settings, mod list and both folders together, including .state.txt, .before.txt and .guard.txt files. Restore to empty destinations from the same snapshot. Do not mix dates or write both copies: an old journal can bring back released claims.
+[*] If the server cannot save a recovery marker, it blocks building or digging that could cover an unrecorded road. Check file permissions and free space.
+[*] If data is unreadable, a write was interrupted or both copies exist without a matching commit, keep both. Check permissions and the server log. Restore a verified set and restart. To downgrade, use a matching pre-upgrade snapshot; reconcile later claims and bindings offline first if you need to keep them.
+[*] Even with road avoidance off, unsafe records block building and digging on unrecorded roads, including placing walls or furniture. WRITE_LOST may mean only the final marker failed. Preserve both folders first. If you cannot verify the records, restore the entire pre-incident backup. Check vanilla safehouses marked "Origin needs verification" against your backup. New houses are not taken over automatically after migration.
+[*] For a new world, use a new server name or a separate data folder. If you must reuse the name, stop the server and move both of its entire safehouse folders, including companion files, to an archive outside the live directories. Moving only the road file can bring back old claims, spawn points and zones. Review and reapply only the settings you want to keep.
 [*] [b]Editing zones.json[/b]: saved changes apply within about 5–10 seconds (the server looks every 5 seconds and only applies a version it read the same twice, so a half-saved file is never picked up), or press "Reload" in the zone window to apply right away; admins online then get "zones.json applied (added, removed, changed)". Format: [code]{"zones": [{"id": 1, "kind": "nobuild", "name": "Spawn road", "rects": [{"x": 10600, "y": 9300, "w": 40, "h": 12}]}, {"id": 2, "kind": "roadexempt", "name": "Clover Lake base", "rects": [{"x": 5800, "y": 12250, "w": 122, "h": 96}]}]}[/code]Every entry needs all four fields, and any other field rejects the whole file: id is any unique integer from 1 to 999999999 (no need to be consecutive), kind is nobuild or roadexempt, name, and rects (1–8 pieces; x, y is the top-left corner and w, h the size; pieces can't overlap, must form one connected shape without holes, and the outline is at most 1000 tiles per side). JSON has no comments; adding or deleting in game rewrites the whole file, one zone per line.
 [*] [b]If zones.json has an error[/b]: while the server is running, none of it is applied, both kinds keep the previous version, and admins online get one notice. The zone window says where the error is (line, entry or field), and zones can't be added or deleted in game until the file is fixed, so your hand edits aren't overwritten. If it's already broken at start-up, there's no previous version to keep, so creating safehouses is paused (the admin panel's Status tab says so) until the file is fixed; no restart needed. The same pause happens if an old zones.txt can't be moved in on the first start-up, and the zone window says what to do.
-[*] [b]To clear all zones[/b]: change the contents to [code]{"zones":[]}[/code] instead of deleting the file. If zones.json is deleted while the server runs, the previous version is kept, and adding or deleting a zone in game rebuilds the file from the current list. If you restart before that, an old zones.txt (if it's still there) is moved in again, so zones added since then and all road-exempt zones are lost; with no old file, the list is empty.
+[*] [b]To clear all zones[/b]: change the contents to [code]{"zones":[]}[/code] instead of deleting the file.
 [*] [b]Rules[/b]: live in the server's sandbox file; see "Sandbox options and defaults".
 [/list]
 === ⚠️ Known limitations

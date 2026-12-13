@@ -78,6 +78,14 @@ return function(T)
     res = T.cmd(boss, "adminForeign", {})
     check(rowOf(res, "zed").origin == "waiting" and rowOf(res, "x.y").origin == "skip", "遷移還在等：沒 skip 行的寫 waiting")
     md.migration = keepMig
+    MSH.Registry.recoveryBlocked = true
+    check(rowOf(T.cmd(boss, "adminForeign", {}), "zed").origin == "unknown", "復原唯讀時不能從舊快取認定後來才出現")
+    MSH.Registry.recoveryBlocked = nil
+    local path = MSH.Migration.manifestPath()
+    F.skips, T.unreadable[path] = nil, true
+    check(rowOf(T.cmd(boss, "adminForeign", {}), "x.y").origin == "unknown", "清單暫時失讀：略過的屋標待核對")
+    T.unreadable[path] = nil
+    check(rowOf(T.cmd(boss, "adminForeign", {}), "x.y").origin == "skip", "清單可讀後恢復略過原因")
 
     T.section("Foreign：釋出")
     res = T.cmd(alice, "adminForeignRelease", args(zed))

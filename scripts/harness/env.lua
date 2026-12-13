@@ -193,6 +193,16 @@ function getFileReader(path, createIfNull)
 end
 function cacheFileExists(path) return T.files[path] ~= nil end
 
+function T.input(f)
+    if not f then return nil end
+    local s = table.concat(f.lines, "\n") .. (#f.lines > 0 and not f.noLF and "\n" or "")
+    local pos = 1
+    return { available = function() return #s end,
+        skipBytes = function(_, n) pos = pos + n; return n end,
+        read = function() return string.byte(s, pos) or -1 end, close = function() end }
+end
+function getFileInput(path) return T.input(T.files[path]) end
+
 -- ===== 伺服器設定（ServerOptions.java；getOption 回字串）=====
 T.DEFAULT_OPTIONS = {
     PlayerSafehouse = "false", AdminSafehouse = "false", SafeHouseRemovalTime = "0", War = "false",

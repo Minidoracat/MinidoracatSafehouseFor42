@@ -144,7 +144,7 @@ local function fixNative(rec, e, want, wanted, marker, now, st)
     local house = e.house
     local dirty = false
     -- getTitle／setTitle：SafeHouse.java:727-733
-    if house:getTitle() ~= rec.title then
+    if not st.revokeOnly and house:getTitle() ~= rec.title then
         house:setTitle(rec.title)
         dirty = true
     end
@@ -178,6 +178,7 @@ local function fixNative(rec, e, want, wanted, marker, now, st)
             have[u] = true
         end
     end
+    if st.revokeOnly then return dirty end
     for _, u in ipairs(want) do
         if not have[u] then
             house:addPlayer(u)      -- SafeHouse.java:292-297：沒有對稱的廣播，由下面的 service-owner 廣播同步
@@ -436,8 +437,37 @@ local function afterPass(now, ok, st)
     Rc.longestDriftMs = longest
 end
 
+-- 復原檔不可信不代表原生成員仍有效。只撤銷指紋吻合的既有屋權限，不補人、補屋或配號。
+local function revokeOnly(now)
+    local N, R = MSH.Native, MSH.Registry
+    local st = newState(false)
+    st.revokeOnly = true
+    local ok = MSH.Srv.withLock(function()
+        local idx = N.index()
+        if idx ~= cleanIdx then cleanRoster, cleanIdx = {}, idx end
+        for id, entries in pairs(idx.byClaim) do
+            local rec = R.get(id)
+            if rec and MSH.GUARDED[rec.lifecycle] then
+                local want, wanted = N.desiredPlayers(rec, idx)
+                for _, e in ipairs(entries) do
+                    local part = N.pieceOf(rec, e)
+                    if part and rec.rects[part].created and fixNative(rec, e, want, wanted, MSH.marker(id), now, st) then
+                        st.changed[e.house] = e.house
+                    end
+                end
+            end
+        end
+        return true
+    end)
+    Rc.lastAttempt = now
+    Rc.expected = SafeHouse.getSafehouseList():size()
+    flush(st)
+    return ok == true
+end
+
 -- 開服首輪（startup hook，Server 在 OnLoadedMapZones 後呼叫）
 function Rc.startup(now)
+    if MSH.Registry.recoveryBlocked then return revokeOnly(now) end
     if not MSH.Registry.ready() then return end
     local st = newState(true)
     local ok = MSH.Srv.withLock(function()
@@ -451,6 +481,7 @@ end
 
 function Rc.sweep(now)
     local S = MSH.Srv
+    if MSH.Registry.recoveryBlocked and not S.locked then return revokeOnly(now) end
     if not MSH.Registry.ready() or S.locked then return false end
     -- 每輪重讀健康矩陣（§5）；Server 這個 tick 已讀過就不重讀
     if S.lastHealth ~= now then

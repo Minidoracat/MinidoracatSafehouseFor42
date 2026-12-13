@@ -268,7 +268,7 @@ return function(T)
     answer("adminZones", { zones = { MALL, FARM }, max = 100, unreadable = false })
 
     T.section("管理員區域視窗：種類標籤、分隔線、篩選、設定檔那一行（plan-allowzone-1125）")
-    local PATH = "Zomboid/Lua/MinidoracatSafehouseFor42/zones.json"
+    local PATH = "mod_storage/minidoracatsafehousefor42/MinidoracatSafehouse/s/zones.json"
     local AT = 13 * 3600000 + 5 * 60000
     ZL.load(m)
     answer("adminZones", { zones = { MALL, FARM, HWY }, max = 100, unreadable = false, rev = 5, file = { path = PATH, appliedAt = AT } })

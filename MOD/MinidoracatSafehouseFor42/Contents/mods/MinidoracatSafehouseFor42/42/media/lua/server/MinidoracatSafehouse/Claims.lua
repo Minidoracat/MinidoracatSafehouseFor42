@@ -448,6 +448,7 @@ end
 
 function C.commitCreate(ctx, v)
     local id = R.allocId()          -- 失敗也用掉（§4.2）
+    if not id then return S.fail(CODE.SAVE_FAILED, nil) end
     local rec = C.draft(v, id)
     local item, st = v.item, {}
     local ok, code = pcall(createBody, v, rec, st)
@@ -604,6 +605,7 @@ end
 
 function C.commitRedraw(ctx, v, old)
     local id = R.allocId()
+    if not id then return S.fail(CODE.SAVE_FAILED, nil) end
     local rec = C.draft(v, id)
     local item, st = v.item, { sends = {} }
     local ok, code = pcall(redrawBody, ctx, v, old, rec, st)
@@ -731,11 +733,12 @@ end
 -- actor 在這間的角色（位元的唯一來源，Permissions 也用它）：owner（全部位元）或 member（帶 MEMBER 的 grant 與
 -- 投影中的陣營分享取聯集，§6.4、§6.5）；沒有角色回 nil。陣營超過投影上限時不算（和原生名單一致）。
 -- 陣營位元一律遮成 SHARE_FACTION_MAX：舊資料裡的邀請／管理也不生效
-function C.roleOf(rec, who)
+function C.roleOf(rec, who, ...)
     if rec.owner == who then return "owner", MSH.SHARE_ALL end
+    local idx = ...
     local g = C.grantOf(rec, who)
     local bits = (g and MSH.hasBit(g.bits, MSH.SHARE.MEMBER)) and g.bits or nil
-    for _, u in ipairs(N.projectedMembers(rec) or {}) do
+    for _, u in ipairs(N.projectedMembers(rec, idx) or {}) do
         if u == who then
             bits = unionBits(bits or 0, MSH.maskBits(rec.factionShare.bits, MSH.SHARE_FACTION_MAX))
             break
@@ -750,9 +753,10 @@ end
 function C.list(ctx)
     local rows = {}
     local mine = nil
+    local idx = R.recoveryBlocked and N.index()
     for _, rec in ipairs(R.list()) do
         local role, bits = nil, nil
-        if R.isLive(rec) then role, bits = C.roleOf(rec, ctx.who) end
+        if R.isLive(rec) then role, bits = C.roleOf(rec, ctx.who, idx) end
         if role then
             local row = { claimId = rec.claimId, revision = rec.revision, title = rec.title, actorRole = role,
                 bits = bits, lifecycle = rec.lifecycle, healthSummary = C.healthSummary(rec),
@@ -769,32 +773,33 @@ function C.list(ctx)
 end
 
 -- 陣營分享的投影給 detail：members＝目前有效時的人數（無效 0）、projected＝有沒有投影進原生名單
-local function factionView(rec)
+local function factionView(rec, idx)
     local fs = rec.factionShare
     if type(fs) ~= "table" then return nil end
     local members = N.factionMembers(rec)
     return { name = fs.name, leader = fs.leader, bits = MSH.maskBits(fs.bits, MSH.SHARE_FACTION_MAX), state = fs.state,
-        reason = fs.reason, members = members and #members or 0, projected = N.projectedMembers(rec) ~= nil }
+        reason = fs.reason, members = members and #members or 0, projected = N.projectedMembers(rec, idx) ~= nil }
 end
 
 -- 沒有角色一律 NOT_FOUND（不透露存在與否）；malformed（沒有合法 rect）不給屋主看，和清單一致
 function C.detail(ctx)
     local rec = R.get(ctx.args.claimId)
     local role, bits = nil, nil
-    if rec ~= nil and R.isLive(rec) and not rec.malformed then role, bits = C.roleOf(rec, ctx.who) end
+    local idx = R.recoveryBlocked and N.index()
+    if rec ~= nil and R.isLive(rec) and not rec.malformed then role, bits = C.roleOf(rec, ctx.who, idx) end
     if role == nil then return S.fail(CODE.NOT_FOUND) end
     local roster = { { user = rec.owner, role = "owner" } }
     local grants = {}
     for _, g in ipairs(rec.grants or {}) do
         roster[#roster + 1] = { user = g.user, bits = g.bits, role = "member" }
         -- effBits：該成員實際的位元（roleOf：grant 與有效陣營分享的聯集）；客戶端用它判斷對方算不算持有 MANAGE
-        local _, eff = C.roleOf(rec, g.user)
+        local _, eff = C.roleOf(rec, g.user, idx)
         grants[#grants + 1] = { user = g.user, bits = g.bits, effBits = eff or 0 }
     end
     local owner = role == "owner"
     local active = rec.lifecycle == LC.ACTIVE
     local cfg = MSH.Settings.get()
-    local faction = factionView(rec)
+    local faction = factionView(rec, idx)
     return S.ok({
         claimId = rec.claimId, revision = rec.revision, title = rec.title, rects = Rect.copyList(rec.rects),
         deedTier = rec.deedTier, source = rec.source, createdAt = rec.createdAt, lifecycle = rec.lifecycle,

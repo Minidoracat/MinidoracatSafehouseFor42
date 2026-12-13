@@ -101,10 +101,16 @@ return function(T)
     boot({ keepGmd = true, keepFiles = true, keepHouses = true })
     check(same(R.spawn("alice"), 101, 108, 0) and same(R.spawn("bob"), 105, 105, 0) and R.privateBad == 0,
         "重開：私有檔照最後一行還原（alice 取代後的點、bob 清除後重設）")
+    T.files[R.privatePath() .. ".state.txt"] = nil   -- 未使用完成標記的歷史檔
     T.files[R.privatePath()].lines[#T.files[R.privatePath()].lines + 1] = "1\tspawn\talice\t1.5\t2\t0"
     T.files[R.privatePath()].lines[#T.files[R.privatePath()].lines + 1] = "1\tspawn\talice\tx"
     boot({ keepGmd = true, keepFiles = true, keepHouses = true })
-    check(same(R.spawn("alice"), 101, 108, 0) and R.privateBad == 2, "壞行（小數、刪除欄不是 -）略過並計數")
+    check(same(R.spawn("alice"), 101, 108, 0) and R.privateBad == 2 and not R.setSpawn("bob", nil),
+        "壞行（小數、刪除欄不是 -）計數、拒絕追加")
+    local repaired = T.files[R.privatePath()].lines
+    table.remove(repaired)
+    table.remove(repaired)
+    boot({ keepGmd = true, keepFiles = true, keepHouses = true })
     bob = T.player({ name = "bob", x = 0, y = 0 })
     T.cmd(bob, "clearRespawn", {})
     boot({ keepGmd = true, keepFiles = true, keepHouses = true })
@@ -228,10 +234,12 @@ return function(T)
     check(R.spawn("gail") == nil and hz:isRespawnInSafehouse("gail") and T.logged("failed=1"),
         "開不了私有檔：不換、旗標留著")
     hz:setRespawnInSafehouse(true, "hank")
+    local complete = T.deepcopy(T.files)
     boot({ keepGmd = true, keepFiles = true, keepHouses = true,
         beforeStart = function(env) env.silentWrites = true end })
     check(hz:isRespawnInSafehouse("gail") and hz:isRespawnInSafehouse("hank") and T.logged("converted=0 cleared=0 failed=2"),
         "寫入靜默失敗（讀回私有檔沒有那一行）：不算轉換、旗標留著")
+    T.files = complete  -- 還原中斷前的整套備份
     boot({ keepGmd = true, keepFiles = true, keepHouses = true })
     check(same(R.spawn("gail"), 404, 403, 0) and same(R.spawn("hank"), 404, 403, 0) and not hz:isRespawnInSafehouse("gail")
         and not hz:isRespawnInSafehouse("hank"), "下次開機寫得進去：轉換成功、旗標清掉")

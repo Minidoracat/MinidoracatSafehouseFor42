@@ -63,8 +63,12 @@ function J.path()
     return MSH.Registry.privateFile("crash-journal.txt")
 end
 
-local function append(lines)
-    return MSH.Registry.writeLines(J.path(), lines, true)
+local function append(lines, allowRetry)
+    local R = MSH.Registry
+    if not R.ready() then return false end
+    local saved, retry = R.writeLog(J.path(), lines, true)
+    if not saved and not (allowRetry and retry) then R.blockRecovery() end
+    return saved
 end
 
 -- 數字寫成整數字串（毫秒時間是 double，tostring 可能變科學記號）；沒有值寫 -
@@ -109,9 +113,9 @@ local function failed(rec, code)
     MSH.Audit.write("JOURNAL_FAILED", { actor = rec and rec.owner, claimId = rec and rec.claimId, code = code })
 end
 
--- Claims.commitCreate commit 之後。寫不了檔只記 audit：屋子已經建好，不讓建立失敗
+-- 已建好不假裝回滾；寫敗記 audit 並暫停後續交易。
 function J.created(rec, now)
-    if not append({ cLine(rec, rec.claimId) }) then return failed(rec, "CREATE") end
+    if not append({ cLine(rec, rec.claimId) }, false) then return failed(rec, "CREATE") end
     J.byId[rec.claimId] = rec.claimId
     local deed = rec.source == MSH.SOURCE.DEED
     J.chains[rec.claimId] = { inv = not deed, dueAt = now + J.INV_DELAY_MS }
@@ -119,8 +123,7 @@ end
 
 -- Claims.commitRedraw 成功之後：舊的那一間在檔案裡就接著記；不在＝開機時從存檔讀進來的，先補它的 C 與 I、以它為根開一串。
 -- 一般重新框選後當機：存檔裡的舊屋跟著回來（地契扣在它身上），開機時看到它在 registry 就不動。
--- 用地契升級（等級變了）又扣了一張，舊屋跟著存檔回來也還不了那張：重新等新地契的背包存檔，沒等到就當機時補回成
--- CRASH_UNCONFIRMED（parse 同理），存檔裡的舊屋由開機時放掉（upgradedFrom）
+-- 用地契升級要再等新地契的背包存檔；在那之前當機，已存檔的舊屋繼續保留。
 function J.redrawn(old, rec, now)
     local root = J.byId[old.claimId]
     local out = {}
@@ -129,7 +132,7 @@ function J.redrawn(old, rec, now)
         out = { cLine(old, root), "I\t" .. num(root) }
     end
     out[#out + 1] = cLine(rec, root)
-    if not append(out) then return failed(rec, "REDRAW") end
+    if not append(out, false) then return failed(rec, "REDRAW") end
     J.byId[rec.claimId] = root
     if rec.deedTier ~= old.deedTier then J.chains[root] = { inv = false, dueAt = now + J.INV_DELAY_MS } end
 end
@@ -137,13 +140,15 @@ end
 -- Registry.markReleased：真正的放棄寫 X。重新框選換掉的舊屋（REDRAWN）不寫：新屋的 C 行接著同一串、把最後一間換過去，
 -- 兩行之間當機時這一串還停在舊屋，照舊補回舊屋；重新框選失敗、舊屋寫回 active（Registry.unrelease）時也不必再寫
 function J.released(rec, reason)
-    if reason == "REDRAWN" or J.byId[rec.claimId] == nil then return end
-    if not append({ "X\t" .. num(rec.claimId) }) then failed(rec, "RELEASE") end
+    if reason == "REDRAWN" or J.byId[rec.claimId] == nil then return true end
+    if append({ "X\t" .. num(rec.claimId) }, false) then return true end
+    failed(rec, "RELEASE")
+    return false
 end
 
--- 每 TICK_MS 看一次：建立滿 INV_DELAY_MS 的串補一行 I；寫不了下次再試
+-- 只有能證明上次提交仍完整且未動主檔才重試 I。
 function J.tick(now)
-    if J.nextTick ~= nil and now < J.nextTick then return end
+    if not MSH.Registry.ready() or (J.nextTick ~= nil and now < J.nextTick) then return end
     J.nextTick = now + J.TICK_MS
     local due = {}
     for root, ch in pairs(J.chains) do
@@ -153,7 +158,10 @@ function J.tick(now)
     MSH.sortSafe(due, function(a, b) return a < b end)
     local lines = {}
     for i, root in ipairs(due) do lines[i] = "I\t" .. num(root) end
-    if not append(lines) then return end
+    if not append(lines, true) then
+        MSH.Audit.throttled("JOURNAL|inv", 60000, "JOURNAL_FAILED", { code = "INVENTORY" }, now)
+        return
+    end
     for _, root in ipairs(due) do J.chains[root].inv = true end
 end
 
@@ -173,11 +181,22 @@ local function parse(lines)
         local f = MSH.Registry.splitTabs(line)
         local id = tonumber(f[2])
         local ok = false
-        if f[1] == "C" and (#f == 9 or #f == 10) and MSH.isInt(id) and MSH.isInt(tonumber(f[3])) then
+        -- 舊版回滾到放棄前的世界再重畫，可能在 X 後用同一間已存屋另起一串。
+        local prior = out.chains[rootOf[id]]
+        local restarted = prior and prior.dead and tonumber(f[3]) == id and prior.nodes[id].owner == f[4]
+        if f[1] == "C" and (#f == 9 or #f == 10) and MSH.isInt(id) and id > 0 and id <= 999999999
+            and (not out.ids[id] or restarted) and MSH.isInt(tonumber(f[3]))
+            and (tonumber(f[3]) == id or out.chains[tonumber(f[3])] ~= nil) then
             local rects, tier, at, rd = decodeRects(f[8]), tonumber(f[5]), tonumber(f[7]), tonumber(f[10])
-            if rects ~= nil and MSH.isInt(tier) and MSH.isFinite(at) then
+            if rects ~= nil and #rects <= MSH.LIMIT.MAX_PIECES and MSH.isInt(tier) and tier >= 1 and tier <= MSH.MAX_TIER
+                and MSH.isFinite(at) and MSH.Registry.storedName(f[4]) and (f[6] == MSH.SOURCE.DEED or f[6] == MSH.SOURCE.FREE
+                or f[6] == MSH.SOURCE.LEGACY) and (#f == 9 or f[10] == "-" or (MSH.isInt(rd) and rd >= 0)) then
                 local ch = chain(tonumber(f[3]))
-                if ch.head ~= nil and ch.head.tier ~= tier then ch.inv = false end   -- 升級：前面的 I 是舊地契的
+                if ch.dead then
+                    ch.inv, ch.invTier = false, nil   -- 放棄後回滾再升同級，不得沿用上次升級的 I
+                elseif ch.head ~= nil and ch.head.tier ~= tier then
+                    ch.inv = false
+                end
                 ch.head = { claimId = id, owner = f[4], tier = tier, source = f[6], createdAt = at, rects = rects,
                     title = f[9], redraws = MSH.isInt(rd) and rd >= 0 and rd or nil }
                 ch.nodes[id] = ch.head
@@ -186,24 +205,24 @@ local function parse(lines)
                 out.ids[id] = true
                 ok = true
             end
-        elseif f[1] == "I" and #f == 2 and MSH.isInt(id) then
+        elseif f[1] == "I" and #f == 2 and out.chains[id] ~= nil then
             local ch = chain(id)
             ch.inv = true
             -- 連升兩級時 inv 只代表最後一張；記下確認過的最高等級，退回時寫進稽核，管理員才補得對張
             if ch.head ~= nil and (ch.invTier == nil or ch.head.tier > ch.invTier) then ch.invTier = ch.head.tier end
             ok = true
-        elseif f[1] == "X" and #f == 2 and MSH.isInt(id) then
+        elseif f[1] == "X" and #f == 2 and rootOf[id] ~= nil then
             -- 串裡任何一間真的放棄了，這一串就結束（放棄過的屋不能再重新框選）。不只認最後一間：存檔停在較早那間時，
             -- 開機登記的是那一間，放棄寫的 X 也是它
             local ch = rootOf[id] and out.chains[rootOf[id]]
             if ch then ch.dead = true end
             out.ids[id] = true
             ok = true
-        elseif f[1] == "H" and #f == 2 and MSH.isInt(id) then
+        elseif f[1] == "H" and #f == 2 and MSH.isInt(id) and id >= 0 and id <= 999999999 then
             if id > out.high then out.high = id end
             ok = true
         end
-        if not ok and line ~= "" then out.bad = out.bad + 1 end
+        if not ok then out.bad = out.bad + 1 end
     end
     return out
 end
@@ -214,20 +233,23 @@ function J.load()
     J.parsed = nil
     local R = MSH.Registry
     if not R.ready() then return end
-    local lines = R.readLines(J.path(), J.MAX_LINES + 1)
-    if lines == false then
+    local lines = R.openLog(J.path(), J.MAX_LINES)
+    if not lines then
         MSH.Audit.write("JOURNAL_CHECK", { code = "FILE_UNREADABLE" })
-        return
+        return R.blockRecovery()
     end
-    lines = lines or {}
     local p = parse(lines)
+    if p.bad > 0 then
+        MSH.Audit.write("JOURNAL_CHECK", { code = "BAD_LINES", detail = "n=" .. p.bad })
+        return R.blockRecovery()
+    end
     for id in pairs(p.ids) do R.raiseNextId(id) end
     R.raiseNextId(p.high)
-    if p.bad > 0 then MSH.Audit.write("JOURNAL_CHECK", { code = "BAD_LINES", detail = "n=" .. p.bad }) end
     if #lines > J.MAX_LINES then
         MSH.Audit.write("JOURNAL_CHECK", { code = "TOO_LONG", detail = "max=" .. J.MAX_LINES })
-        return
+        return R.blockRecovery()
     end
+    if #lines == 1 then p.single = lines[1] end
     J.parsed = p
 end
 
@@ -256,7 +278,6 @@ end
 local function restoreOne(ch, entries, from)
     local R = MSH.Registry
     local h = ch.head
-    if not MSH.validUsername(h.owner) then return nil end
     adoptCreated(h.rects, entries)
     local sure = confirmed(ch)
     local rec = newRecord(h, sure and LC.ACTIVE or LC.QUARANTINED)
@@ -287,12 +308,12 @@ end
 -- 同一串沒補回的那幾間（keepId 以外）：registry 裡還活著的（升級前的舊屋）直接放掉；registry 沒有、存檔裡還有它們的
 -- 原生（原生寫進了存檔、Global ModData 沒有）就寫 tombstone；兩種都由首輪 Reconcile 照同一代拆掉（convergeTombs）。
 -- 回傳實際放掉幾間
-local function retire(ch, idx, now, keepId)
+local function retire(ch, idx, now, keepId, keepSaved)
     local R = MSH.Registry
     local n = 0
     for id, node in pairs(ch.nodes) do
         local entries = idx.byClaim[id]
-        if id ~= keepId and R.md.tombs[id] == nil then
+        if id ~= keepId and R.md.tombs[id] == nil and not (keepSaved and R.md.claims[id]) then
             if R.md.claims[id] ~= nil then
                 R.markReleased(R.md.claims[id], "CRASH_RETIRED", now)
                 n = n + 1
@@ -338,17 +359,17 @@ function J.restore(now)
             end
             local from = saved and upgradedFrom(ch) or nil
             if saved and from == nil then
+                -- 同級重畫時原生可能已換新、世界紀錄還在舊屋。只拆這串中沒有存檔紀錄的殘留塊。
+                if retire(ch, idx, now, nil, true) > 0 then kept = kept + 1 end
                 -- 登記存檔裡真正活著的那間，不一定是最後一間（一般重新框選後當機，存檔停在舊屋）：
                 -- 檔案留著的期間它放棄時才寫得出 X
-                if not ch.dead then
-                    for id in pairs(ch.nodes) do
-                        if R.md.claims[id] ~= nil then alive[id] = root end
-                    end
+                for id in pairs(ch.nodes) do
+                    if R.md.claims[id] ~= nil then alive[id] = root end
                 end
             elseif from ~= nil and not confirmed(ch) then
                 -- 存檔裡已有升級後那間的原生（存檔寫到一半）才要留檔：存檔落盤前再當機時，重播這一串才拆得到它。
                 -- 沒放掉任何一間就不留，免得每次開機重寫稽核、檔案永遠清不掉
-                if retire(ch, idx, now, from.claimId) > 0 then kept = kept + 1 end
+                if retire(ch, idx, now, from.claimId, false) > 0 then kept = kept + 1 end
                 alive[from.claimId] = root
                 local detail = "upgradedId=" .. num(ch.head.claimId)
                 if ch.invTier ~= nil and ch.invTier > from.deedTier then
@@ -357,13 +378,14 @@ function J.restore(now)
                 MSH.Audit.write("UPGRADE_ROLLED_BACK", { actor = from.owner, claimId = from.claimId,
                     code = "TIER_" .. num(ch.head.tier), detail = detail })
             elseif ch.dead then
-                retire(ch, idx, now, nil)
+                if retire(ch, idx, now, nil, false) > 0 then kept = kept + 1 end
             else
                 local rec, sure = restoreOne(ch, idx.byClaim[ch.head.claimId], from)
                 if rec == nil then
                     MSH.Audit.write("JOURNAL_CHECK", { claimId = ch.head.claimId, code = "BAD_RECORD" })
+                    return MSH.Srv.fail("BAD_RECORD", nil)
                 else
-                    retire(ch, idx, now, rec.claimId)
+                    retire(ch, idx, now, rec.claimId, false)
                     alive[rec.claimId] = root
                     kept = kept + 1
                     if sure then restored = restored + 1 else unconfirmed = unconfirmed + 1 end
@@ -376,10 +398,15 @@ function J.restore(now)
     if restored + unconfirmed > 0 then
         MSH.Audit.write("CRASH_RESTORE", { detail = "restored=" .. restored .. " unconfirmed=" .. unconfirmed })
     end
-    if not (type(res) == "table" and res.ok) then return end
+    if not (type(res) == "table" and res.ok) then return R.blockRecovery() end
     if kept == 0 then
-        -- 沒有要等確認的串：清成只剩高水位（之後開機抬 nextClaimId 用）
-        if not R.writeLines(J.path(), { "H\t" .. num(R.md.nextClaimId - 1) }, false) then failed(nil, "TRUNCATE") end
+        -- 只有已確認重播完畢才能清成高水位；失敗時舊串可能仍在，不能開放後續交易。
+        local high = "H\t" .. num(R.md.nextClaimId - 1)
+        if p.single == high then return end
+        if not R.writeLog(J.path(), { high }, false) then
+            failed(nil, "TRUNCATE")
+            R.blockRecovery()
+        end
         return
     end
     -- 檔案整份留著：裡面還沒結束的串，這次開機放棄時照樣寫 X、重新框選照樣接著寫

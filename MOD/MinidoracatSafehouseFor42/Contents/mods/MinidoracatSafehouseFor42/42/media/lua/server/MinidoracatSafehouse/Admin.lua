@@ -108,8 +108,8 @@ S.define("adminSetOptions", { kind = "mutation", admin = true, whenBlocked = tru
         if not wrote or saved ~= true then
             local back = {}
             for k in pairs(changes) do back[k] = old[k] end   -- 舊值是 nil 的鍵（選項檔缺）無法 set，只能略過
-            local restored = pcall(writeAll, opts, back)
-            MSH.log("sandbox save failed: " .. tostring(saved) .. " restored=" .. tostring(restored))
+            local restored, persisted = pcall(writeAll, opts, back)
+            MSH.log("sandbox save failed: " .. tostring(saved) .. " restored=" .. tostring(restored and persisted == true))
             return S.fail(CODE.SAVE_FAILED)
         end
         local snapshot = Settings.snapshot()
