@@ -136,12 +136,26 @@ return function(T)
             for _, b in ipairs(m.Health.state.blockers) do set[b] = true end
             return set
         end
+        -- 同一筆稽核：事件名、代碼、點名的檔
+        local function conflictLogged(path)
+            for _, line in ipairs(T.logs) do
+                if string.find(line, "STORAGE_CONFLICT", 1, true) and string.find(line, "BOTH_ROOTS", 1, true)
+                    and string.find(line, path, 1, true) then return true end
+            end
+            return false
+        end
+        local function printed(text)
+            for _, line in ipairs(T.prints) do
+                if string.find(line, text, 1, true) then return true end
+            end
+            return false
+        end
         local legacyJournal, high = conflictState()
         for n = 1, 2 do
             M = T.boot({ keepFiles = true, keepGmd = true })
             local b = blockers(M)
             check(not M.Registry.ready() and M.Registry.recoveryBlocked and b.BothRoots and not b.PrivateStore
-                and T.logged("BOTH_ROOTS") and not M.Registry.get(4)
+                and conflictLogged(journal) and printed(root .. journal .. " and Lua/" .. journal) and not M.Registry.get(4)
                 and #T.files[journal].lines == 1 and T.files[journal].lines[1] == high and not T.files[journal .. ".state.txt"]
                 and table.concat(old[journal].lines, "\n") == table.concat(legacyJournal.lines, "\n"),
                 "雙根不猜：停寫、只列 BothRoots、不重播、兩份都不動、不補提交記號 #" .. n)
@@ -175,8 +189,21 @@ return function(T)
             else old[private].lines[2] = "1\tover\tamy\tx" end
             M = T.boot({ keepFiles = true, keepGmd = true })
             local b = blockers(M)
-            check(not M.Registry.ready() and T.logged("BOTH_ROOTS") and b.BothRoots
+            check(not M.Registry.ready() and conflictLogged(journal) and b.BothRoots
                 and (shape == "mixed") == (b.PrivateStore == true), "兩根衝突 " .. shape)
+        end
+        -- 兩根都有主檔、但有標記（只在舊根，或新根的批次沒寫完）：是寫入中斷不是 BOTH_ROOTS，照中斷保全
+        for _, shape in ipairs({ "oldmark", "pending" }) do
+            seed()
+            M = T.boot({ beforeStart = function()
+                T.files[private] = file("1\tover\tamy\t9")
+                if shape == "oldmark" then
+                    old[private .. ".state.txt"] = file("ok:" .. #(table.concat(old[private].lines, "\n") .. "\n"))
+                else T.files[private .. ".state.txt"] = file("pending") end
+            end })
+            local b = blockers(M)
+            check(not M.Registry.setOverride("bob", 7) and b.PrivateStore and not b.BothRoots and not conflictLogged(private)
+                and T.files[private].lines[1] == "1\tover\tamy\t9", "有標記的雙主檔走中斷保全 " .. shape)
         end
         T.section("未知來源、損毀、靜默失敗與中斷")
         for _, fault in ipairs({ "conflict", "empty", "bad", "read", "exception", "unknown", "pending", "short", "silent" }) do
@@ -197,7 +224,7 @@ return function(T)
                 (fault == "short" or f == T.files[private]), fault .. "：不確認就不更新、既有檔不動")
             if fault == "conflict" then
                 local b = blockers(M)
-                check(T.logged("BOTH_ROOTS") and b.BothRoots and not b.PrivateStore, "private 兩根衝突：列 BothRoots")
+                check(conflictLogged(private) and b.BothRoots and not b.PrivateStore, "private 兩根衝突：列 BothRoots")
             end
             if fault == "short" or fault == "silent" then
                 M = T.boot({ keepFiles = true })
@@ -226,12 +253,25 @@ return function(T)
                     M.Exclusions.keepRoads({ 202, 203, "blends_street_01_80" })
                     check(not M.Exclusions.roadWritable, "道路檔保護 " .. fault)
                     -- 道路檔只停道路紀錄（ROAD_FILE 提示），不讓整個 MOD 停用
-                    if fault == "conflict" then check(T.logged("BOTH_ROOTS") and not M.Health.blocked(), "道路檔兩根衝突：只停道路紀錄") end
+                    if fault == "conflict" then
+                        M.Health.evaluate(T.now)
+                        check(conflictLogged(roads) and not M.Health.blocked(), "道路檔兩根衝突：只停道路紀錄")
+                        seed()
+                        M = T.boot({ beforeStart = function()
+                            T.files[roads] = file("other")
+                            old[private].lines[2] = "1\tover\tamy\tx"
+                        end })
+                        M.Exclusions.keepRoads({ 202, 203, "blends_street_01_80" })
+                        M.Health.evaluate(T.now)
+                        local b = blockers(M)
+                        check(conflictLogged(roads) and b.PrivateStore and not b.BothRoots and not M.Exclusions.roadWritable,
+                            "道路檔雙根不蓋掉別的檔的故障")
+                    end
                 else
                     check(not M.Registry.ready() and not M.Registry.get(7), "復原前封鎖 " .. path .. " " .. fault)
                     if fault == "conflict" then
                         local b = blockers(M)
-                        check(T.logged("BOTH_ROOTS") and b.BothRoots and not b.PrivateStore, "兩根衝突列 BothRoots " .. path)
+                        check(conflictLogged(path) and b.BothRoots and not b.PrivateStore, "兩根衝突列 BothRoots " .. path)
                     end
                 end
             end
