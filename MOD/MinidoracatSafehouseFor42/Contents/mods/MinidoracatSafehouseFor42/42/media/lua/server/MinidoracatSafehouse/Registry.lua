@@ -468,6 +468,7 @@ R.bindings = R.bindings or {}
 R.overrides = R.overrides or {}
 R.spawns = R.spawns or {}
 R.spawnSeen = R.spawnSeen or {}   -- 名字 → true：私有檔出現過這個名字的 spawn 行（含刪除行；Respawn.migrateLegacy 用）
+R.bothRoots = R.bothRoots or {}   -- 相對路徑 → true：新舊兩根都有、沒有提交記號（inspect 擋下；Health 列 BothRoots）
 
 local function serverKey()
     local name = getServerName and getServerName() or nil
@@ -639,12 +640,8 @@ end
 
 -- 只回傳管理員可用的相對路徑。沒有檔案時顯示新建的位置。
 function R.displayPath(path)
-    if getModStorage ~= nil then
-        if present(ROOT, path) == false and present("Lua/", path) == true then return "Lua/" .. path end
-        return ROOT .. path
-    end
-    -- compat-4222: 穩定後刪舊引擎顯示分支，保留上方舊檔回讀路徑
-    return "Lua/" .. path
+    if present(ROOT, path) == false and present("Lua/", path) == true then return "Lua/" .. path end
+    return ROOT .. path
 end
 
 function R.privateFile(name)
@@ -654,12 +651,8 @@ end
 -- PrintWriter 會吞寫入錯誤；呼叫端另核對磁碟，close 不等於 fsync。
 function R.writeLines(path, lines, append)
     local opened, writer = pcall(function()
-        if getModStorage ~= nil then
-            if append then return getModStorage():appender(path) end
-            return getModStorage():writer(path)
-        end
-        -- compat-4222: 穩定後刪 getFileWriter，保留 ModStorage 與驗寫
-        return getFileWriter(path, true, append)
+        if append then return getModStorage():appender(path) end
+        return getModStorage():writer(path)
     end)
     if not opened or writer == nil then return false end
     local written = pcall(function()
@@ -680,18 +673,10 @@ end
 -- 讀進來；用到預算的檔都只有主機寫得到，不再細分
 function R.readLines(path, max, ...)
     local maxChars = ...
-    local opened, reader = pcall(function()
-        if getModStorage ~= nil then return getModStorage():reader(path) end
-        -- compat-4222: 穩定後刪 getFileReader，保留 ModStorage
-        return getFileReader(path, false)
-    end)
+    local opened, reader = pcall(function() return getModStorage():reader(path) end)
     if not opened then return false end
     if reader == nil then
-        local ok, exists = pcall(function()
-            if getModStorage ~= nil then return getModStorage():exists(path) end
-            -- compat-4222: 穩定後刪 cacheFileExists，保留精確的缺檔檢查
-            return cacheFileExists(path)
-        end)
+        local ok, exists = pcall(function() return getModStorage():exists(path) end)
         if ok and exists == false then return nil end
         return false
     end
@@ -717,23 +702,12 @@ function R.readLines(path, max, ...)
 end
 
 local function atDestination(path)
-    if getModStorage ~= nil then return present(ROOT, path) end
-    -- compat-4222: 穩定後刪 Lua 寫入根，保留 RC4 實體位置檢查
-    return cacheFileExists(path)
+    return present(ROOT, path)
 end
 
--- 先確認文字檔可開，避免舊版 getFileInput 在開檔失敗時沿用其他檔案的共用串流。
+-- 位元組數，且最後一個位元組必須是 LF（沒寫完的尾行不算提交）。
 local function fileSize(path)
-    local input
-    if getModStorage ~= nil then
-        input = getModStorage():dataInput(path)
-    -- compat-4222: 穩定後刪 getFileInput，保留 dataInput 和尾端 LF 驗證
-    else
-        local reader = getFileReader(path, false)
-        if not reader then return nil end
-        reader:close()
-        input = getFileInput(path)
-    end
+    local input = getModStorage():dataInput(path)
     if not input then return nil end
     local ok, size = pcall(function()
         local n = input:available()
@@ -748,10 +722,11 @@ end
 local logs = {}
 local function statePath(path) return path .. ".state.txt" end
 
--- 未寫過的新根可以從 Lua 讀。兩邊都有卻無提交記號，可能是舊版首筆遮蔽；不能猜哪份完整。
+-- 未寫過的新根可以從 Lua 讀。兩邊都有卻無提交記號，可能是舊版 MOD 在 42.23 寫的（追加或整份改寫），
+-- 新根存在時讀不到舊根，不能猜哪份完整：停寫，由管理員離線核對後移走不採用的那一份（README「兩處都有資料」）。
 local function inspect(path, lines)
     local current = atDestination(path)
-    local legacy = getModStorage ~= nil and present("Lua/", path)
+    local legacy = present("Lua/", path)
     if type(current) ~= "boolean" or type(legacy) ~= "boolean" or (current or legacy) ~= (lines ~= nil) then return nil end
     local marker = statePath(path)
     local state = R.readLines(marker, 2)
@@ -767,6 +742,7 @@ local function inspect(path, lines)
     if state then
         if committed ~= current or #state ~= 1 or state[1] ~= "ok:" .. size or not fileSize(marker) then return nil end
     elseif current and legacy then
+        R.bothRoots[path] = true
         return nil
     end
     return { size = size, legacy = not current, marked = committed }
@@ -775,12 +751,19 @@ end
 -- 缺檔回空表；不可信回 false；超限多回一行供稽核，但不開放寫入。
 function R.openLog(path, max)
     logs[path] = nil
+    R.bothRoots[path] = nil
     local lines = R.readLines(path, max + 1)
     if lines == false or (lines and #lines == 0) then return false end
     if lines and #lines > max then return lines end
     local ok, log = pcall(inspect, path, lines)
     if not ok or not log then
-        MSH.log("storage conflict or incomplete write; check both roots and " .. statePath(path))
+        if R.bothRoots[path] then
+            MSH.log("storage conflict: " .. ROOT .. path .. " and Lua/" .. path
+                .. " both exist without a commit marker; writes stopped. Stop the server, back up both, check offline and keep one copy")
+            MSH.Audit.write("STORAGE_CONFLICT", { code = "BOTH_ROOTS", detail = path })
+        else
+            MSH.log("storage conflict or incomplete write; check both roots and " .. statePath(path))
+        end
         return false
     end
     log.count, log.max = lines and #lines or 0, max
@@ -806,7 +789,7 @@ end
 local function commitLog(log, path, lines, append)
     local marker = statePath(path)
     if log.size == 0 then
-        if atDestination(path) ~= false or (getModStorage ~= nil and present("Lua/", path) ~= false) then return false end
+        if atDestination(path) ~= false or present("Lua/", path) ~= false then return false end
     else
         if atDestination(path) ~= (not log.legacy) then return false end
         local size = fileSize(path)

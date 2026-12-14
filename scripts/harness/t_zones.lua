@@ -87,7 +87,7 @@ return function(T)
     check(res.code == "NOT_ADMIN" and fileText() == EMPTY and #MSH.Zones.list == 0, "非管理員新增：NOT_ADMIN、不寫檔")
     res = T.cmd(boss, "adminZones", {})
     check(res.ok and #res.zones == 0 and res.max == MSH.LIMIT.MAX_ZONES and res.unreadable == false and res.rev == 0
-        and res.file.path == "Lua/" .. MSH.Zones.path() and res.file.appliedAt ~= nil and res.file.error == nil,
+        and res.file.path == "mod_storage/minidoracatsafehousefor42/" .. MSH.Zones.path() and res.file.appliedAt ~= nil and res.file.error == nil,
         "管理員查：空清單、上限、讀得到、檔案路徑與採用時間、沒有錯誤")
     res = T.cmd(boss, "adminAddZone", { name = "   ", rects = { L } })
     local blank = res.code == "BAD_TITLE"
@@ -531,7 +531,7 @@ return function(T)
         and Zs.rev == 5 and rl[#rl] == "1,0,0", "磁碟已變：先採用磁碟版（手改的 9 號還在）、再疊上新增的 10 號（實際 " .. table.concat(ids, ",") .. "）")
     check(#lockedSends == 4 and not lockedSends[1] and not lockedSends[4], "寫入前採用的推送與新增的推送都在放鎖之後")
     res = T.cmd(boss, "adminRemoveZone", { zoneId = 9, rev = Zs.rev - 1 })
-    check(res.code == "STALE_REVISION" and res.rev == Zs.rev and #res.zones == 5 and res.file.path == "Lua/" .. path and #Zs.list == 5,
+    check(res.code == "STALE_REVISION" and res.rev == Zs.rev and #res.zones == 5 and res.file.path == "mod_storage/minidoracatsafehousefor42/" .. path and #Zs.list == 5,
         "rev 不符：STALE_REVISION、帶最新清單、不刪")
     res = T.cmd(boss, "adminRemoveZone", { zoneId = 9, rev = Zs.rev })
     check(res.ok and #Zs.list == 4 and string.find(fileText(), "手改", 1, true) == nil and countLogs("ADMIN_ZONE_REMOVE") == 1,

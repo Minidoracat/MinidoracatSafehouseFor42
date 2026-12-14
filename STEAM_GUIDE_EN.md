@@ -687,7 +687,7 @@ Server-side data:
 [tr][th]What[/th][th]Where[/th][/tr]
 [tr][td]Safehouse list (area, owner, sharing, status)[/td][td]global_mod_data.bin in the world save (readable by everyone: no Steam accounts or private data)[/td][/tr]
 [tr][td]The vanilla safehouses themselves[/td][td]map_meta.bin in the world save[/td][/tr]
-[tr][td]Account-to-Steam bindings, personal tier 1 free slots, players' respawn points[/td][td]private.txt — Zomboid/mod_storage/minidoracatsafehousefor42/MinidoracatSafehouse/<server name>/ (42.23+) / Zomboid/Lua/MinidoracatSafehouse/<server name>/ (42.22)[/td][/tr]
+[tr][td]Account-to-Steam bindings, personal tier 1 free slots, players' respawn points[/td][td]private.txt — Zomboid/mod_storage/minidoracatsafehousefor42/MinidoracatSafehouse/<server name>/ (files written by 42.22 or earlier stay in Zomboid/Lua/MinidoracatSafehouse/<server name>/)[/td][/tr]
 [tr][td]Takeover records[/td][td]migration-completion.txt in the same folder[/td][/tr]
 [tr][td]Creation records for crash recovery[/td][td]crash-journal.txt in the same folder (only the highest ID remains after a verified replay with nothing to recover)[/td][/tr]
 [tr][td]No-build and road-exempt zones set by admins[/td][td]zones.json in the same folder (hand-editable, see below); an old zones.txt is moved into zones.json at the first start-up and the original is left as it is; zones-migration.txt in the same folder records that move, so do not edit or delete it[/td][/tr]
@@ -695,7 +695,8 @@ Server-side data:
 [tr][td]Audit log[/td][td]Zomboid/Logs/*_MinidoracatSafehouse.txt (one line per event; refusals summed up once a minute)[/td][/tr]
 [/table]
 [list]
-[*] Paths are relative to the server cache (usually Zomboid). For each file, 42.23 reads the new location first. If missing, it can still read Lua. Edit only the active zones.json shown in the zone window. Never delete a new file to reveal the old one.
+[*] Paths are relative to the server cache (usually Zomboid). The mod needs 42.23.0 or later. For each file it reads the new location first; if missing, it can still read the old file under Lua. Edit only the active zones.json shown in the zone window. Never delete a new file to reveal the old one.
+[*] [b]Data in both folders[/b]: if an older version of the mod ran on 42.23, both folders may hold a file with the same name. Without a matching commit marker, safehouse changes are paused; the Status tab explains it and the server console names the file. Stop the server and back up both folders. On the copy, compare size, line count, highest ID and modified time, then move the copy you do not keep to your backup (do not merge them or write a marker yourself) and start the server twice to confirm. If unsure, restore the whole pre-upgrade backup.
 [*] Before upgrading or restoring, stop the server and back up the world, settings, mod list and both folders together, including .state.txt, .before.txt and .guard.txt files. Restore to empty destinations from the same snapshot. Do not mix dates or write both copies: an old journal can bring back released claims.
 [*] If the server cannot save a recovery marker, it blocks building or digging that could cover an unrecorded road. Check file permissions and free space.
 [*] If data is unreadable, a write was interrupted or both copies exist without a matching commit, keep both. Check permissions and the server log. Restore a verified set and restart. To downgrade, use a matching pre-upgrade snapshot; reconcile later claims and bindings offline first if you need to keep them.

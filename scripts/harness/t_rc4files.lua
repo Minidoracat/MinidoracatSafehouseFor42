@@ -119,6 +119,43 @@ return function(T)
         T.files[private] = nil
         M = T.boot({ keepFiles = true })
         check(M.Registry.privateUnreadable and not M.Registry.setOverride("bob", 1), "完成標記還在，刪新不能復活舊檔")
+        -- 正式服 12-14 的形狀（只取形狀）：舊根 5 行（1 H、2 C、2 行雙欄），舊版 MOD 在 42.23 清檔後新根只剩一行 H。
+        T.section("舊版 MOD 先在 42.23 開過：兩根都有日誌，擋下直到管理員離線只留一份")
+        local function conflictState()
+            seed()
+            old[journal] = file("H\t3", "C\t4\t4\tamy\t1\tdeed\t1700000000000\t900,900,10,10,-\tAmy",
+                "C\t5\t5\tbob\t1\tfree\t1700000000000\t950,950,6,6,-\tBob", "I\t4", "X\t5")
+            local high = "H\t" .. (T.boot().Registry.md.nextClaimId - 1)
+            T.files[journal], T.files[journal .. ".state.txt"], T.files[journal .. ".before.txt"] = file(high), nil, nil
+            return T.deepcopy(old[journal]), high
+        end
+        local legacyJournal, high = conflictState()
+        for n = 1, 2 do
+            M = T.boot({ keepFiles = true, keepGmd = true })
+            local listed = false
+            for _, b in ipairs(M.Health.state.blockers) do listed = listed or b == "BothRoots" end
+            check(not M.Registry.ready() and M.Registry.recoveryBlocked and listed and T.logged("STORAGE_CONFLICT")
+                and #T.files[journal].lines == 1 and T.files[journal].lines[1] == high and not T.files[journal .. ".state.txt"]
+                and table.concat(old[journal].lines, "\n") == table.concat(legacyJournal.lines, "\n"),
+                "雙根不猜：停寫、列 BothRoots、兩份都不動、不補提交記號 #" .. n)
+        end
+        old[journal] = nil   -- 管理員核對後採用新根：舊根那份移到備份
+        for n = 1, 2 do
+            M = T.boot({ keepFiles = true, keepGmd = true })
+            check(M.Registry.ready() and not M.Registry.recoveryBlocked and T.files[journal].lines[1] == high
+                and #T.files[journal].lines == 1, "移走舊根後採用新根、重開照常 #" .. n)
+        end
+        local fresh = M.Registry.newRecord({ claimId = M.Registry.allocId(), owner = "erin", source = "free", createdAt = T.now,
+            rects = { { x = 760, y = 760, w = 6, h = 6 } } })
+        M.Journal.created(fresh, T.now)
+        check(string.find(T.files[journal].lines[2] or "", "C\t" .. fresh.claimId .. "\t", 1, true) == 1, "採用後照常記帳")
+        legacyJournal, high = conflictState()
+        T.files[journal] = nil   -- 另一種決定：採用舊根，新根那份移到備份
+        for n = 1, 2 do
+            M = T.boot({ keepFiles = true, keepGmd = true })
+            check(M.Registry.ready() and not M.Registry.recoveryBlocked and table.concat(old[journal].lines, "\n") == table.concat(legacyJournal.lines, "\n"),
+                "移走新根後照舊根重播、舊根不動、重開照常 #" .. n)
+        end
         T.section("未知來源、損毀、靜默失敗與中斷")
         for _, fault in ipairs({ "conflict", "empty", "bad", "read", "exception", "unknown", "pending", "short", "silent" }) do
             seed()

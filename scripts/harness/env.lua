@@ -156,7 +156,8 @@ function T.deepcopy(v)
     return out
 end
 
--- ===== 檔案（<cachedir>/Lua/ 下；getFileWriter 副檔名限制 LuaManager.java:1034，這裡不模擬）=====
+-- ===== 檔案（42.23 getModStorage() 的新根 <cachedir>/mod_storage/<id>/；底下仍用舊名的 getFile* 當注入點，
+-- 測項可換掉 getFileWriter 等製造故障。Lua/ 舊根只有 t_rc4files 模擬）=====
 T.files = {}          -- path → { lines }
 T.failWrites = false
 T.silentWrites = false   -- 開得了、writeln／close 不丟錯，但什麼都沒寫進去（PrintWriter 吞掉 IOException，LuaManager.java:12834）
@@ -202,6 +203,20 @@ function T.input(f)
         read = function() return string.byte(s, pos) or -1 end, close = function() end }
 end
 function getFileInput(path) return T.input(T.files[path]) end
+
+local storage = {}
+function storage:writer(path) return getFileWriter(path, true, false) end
+function storage:appender(path) return getFileWriter(path, true, true) end
+function storage:reader(path) return getFileReader(path, false) end
+function storage:exists(path) return cacheFileExists(path) end
+function storage:dataInput(path) return getFileInput(path) end
+function getModStorage() return storage end
+function getMyDocumentFolder() return "cache" end
+local NEW_ROOT = "cache/mod_storage/minidoracatsafehousefor42/"
+function fileExists(path)
+    if path:sub(1, #NEW_ROOT) == NEW_ROOT then return T.files[path:sub(#NEW_ROOT + 1)] ~= nil end
+    return false
+end
 
 -- ===== 伺服器設定（ServerOptions.java；getOption 回字串）=====
 T.DEFAULT_OPTIONS = {

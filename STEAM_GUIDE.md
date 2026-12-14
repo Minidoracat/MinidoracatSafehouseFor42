@@ -687,7 +687,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3819478078
 [tr][th]內容[/th][th]位置[/th][/tr]
 [tr][td]安全屋清單（範圍、屋主、分享、狀態）[/td][td]世界存檔的 global_mod_data.bin（公開讀取：不放 Steam 帳號與私人資料）[/td][/tr]
 [tr][td]原版安全屋本體[/td][td]世界存檔的 map_meta.bin[/td][/tr]
-[tr][td]帳號與 Steam 帳號的綁定、個人的 1 級免費名額、玩家的重生點[/td][td]private.txt — Zomboid/mod_storage/minidoracatsafehousefor42/MinidoracatSafehouse/<伺服器名>/ (42.23+) / Zomboid/Lua/MinidoracatSafehouse/<伺服器名>/ (42.22)[/td][/tr]
+[tr][td]帳號與 Steam 帳號的綁定、個人的 1 級免費名額、玩家的重生點[/td][td]private.txt — Zomboid/mod_storage/minidoracatsafehousefor42/MinidoracatSafehouse/<伺服器名>/（42.22 以前寫的舊檔留在 Zomboid/Lua/MinidoracatSafehouse/<伺服器名>/）[/td][/tr]
 [tr][td]接管舊安全屋的記錄[/td][td]同資料夾的 migration-completion.txt[/td][/tr]
 [tr][td]當機補回用的建立記錄[/td][td]同資料夾的 crash-journal.txt（開機核對完、不必再補時只留最大編號）[/td][/tr]
 [tr][td]管理員設的禁建區與道路豁免區[/td][td]同資料夾的 zones.json（可以手改，見下面）；舊版的 zones.txt 第一次開機時自動搬進 zones.json，原檔留著不動；同資料夾的 zones-migration.txt 是搬檔用的紀錄，不要改也不要刪[/td][/tr]
@@ -695,7 +695,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3819478078
 [tr][td]稽核記錄[/td][td]Zomboid/Logs/*_MinidoracatSafehouse.txt（一個事件一行；拒絕類事件每分鐘彙總一行）[/td][/tr]
 [/table]
 [list]
-[*] 路徑從伺服器資料夾（通常是 Zomboid）算起。42.23 逐檔優先讀新位置，沒有才讀 Lua。手改 zones.json 前先看區域視窗顯示的位置。不要刪新檔，否則舊設定可能重新生效。
+[*] 路徑從伺服器資料夾（通常是 Zomboid）算起。本 MOD 需要 42.23.0 以上，逐檔優先讀新位置，沒有才讀 Lua 下的舊檔。手改 zones.json 前先看區域視窗顯示的位置。不要刪新檔，否則舊設定可能重新生效。
+[*] [b]兩處都有資料[/b]：舊版本 MOD 在 42.23 開過服時，兩處可能都有同名檔。沒有相符的完成標記時會暫停安全屋變更，「狀態」頁會說明，伺服器 console 寫出是哪個檔。請關服、備份兩處，在副本上比對大小、行數、最大編號與修改時間，把不採用的那一份移到備份處（不要合併、不要自己寫完成標記），再開服兩次確認。無法確定就還原整套升級前備份。
 [*] 升級或還原前先關服，把世界存檔、設定、模組清單和兩處安全屋資料夾一起備份，包含 .state.txt、.before.txt 和 .guard.txt 等附檔。還原時先移走現有資料，再放回同一時間點的整套備份。不要混用不同日期的檔案或兩邊同時寫，否則已放棄的屋可能又回來。
 [*] 無法先寫下中斷標記時，伺服器會擋下可能蓋掉原路的建造或鏟地動作，請檢查檔案權限與剩餘空間。
 [*] 檔案讀不完、寫入中斷，或兩處都有同名紀錄卻沒有相符的完成標記時，請保留兩份，核對權限和伺服器記錄，還原確認完整的備份後重開。退回舊版要用升級前的整套備份；若要保留之後的變更，先離線核對新增的屋、身分綁定等資料。

@@ -639,7 +639,7 @@ return function(T)
     end
     check(verdict == C.ROAD_FILE and seen, "紀錄檔讀不開：道路判定不能通過、console 打一行")
     local alert = T.lastOf(operator, "alert")
-    check(alert and alert.code == "ROAD_FILE" and alert.detail == "Lua/" .. ROADS_FILE and not T.lastOf(guest, "alert"),
+    check(alert and alert.code == "ROAD_FILE" and alert.detail == "mod_storage/minidoracatsafehousefor42/" .. ROADS_FILE and not T.lastOf(guest, "alert"),
         "讀不到道路時，只有管理員收到檔案位置")
     T.onBuild, T.onShovel = changeFloor, digFloor
     T.floor(105, 105, "blends_natural_01_21")
