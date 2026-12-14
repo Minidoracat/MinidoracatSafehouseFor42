@@ -67,7 +67,7 @@ local function append(lines, allowRetry)
     local R = MSH.Registry
     if not R.ready() then return false end
     local saved, retry = R.writeLog(J.path(), lines, true)
-    if not saved and not (allowRetry and retry) then R.blockRecovery() end
+    if not saved and not (allowRetry and retry) then R.blockRecovery(nil) end
     return saved
 end
 
@@ -236,18 +236,18 @@ function J.load()
     local lines = R.openLog(J.path(), J.MAX_LINES)
     if not lines then
         MSH.Audit.write("JOURNAL_CHECK", { code = "FILE_UNREADABLE" })
-        return R.blockRecovery()
+        return R.blockRecovery(J.path())
     end
     local p = parse(lines)
     if p.bad > 0 then
         MSH.Audit.write("JOURNAL_CHECK", { code = "BAD_LINES", detail = "n=" .. p.bad })
-        return R.blockRecovery()
+        return R.blockRecovery(nil)
     end
     for id in pairs(p.ids) do R.raiseNextId(id) end
     R.raiseNextId(p.high)
     if #lines > J.MAX_LINES then
         MSH.Audit.write("JOURNAL_CHECK", { code = "TOO_LONG", detail = "max=" .. J.MAX_LINES })
-        return R.blockRecovery()
+        return R.blockRecovery(nil)
     end
     if #lines == 1 then p.single = lines[1] end
     J.parsed = p
@@ -398,14 +398,14 @@ function J.restore(now)
     if restored + unconfirmed > 0 then
         MSH.Audit.write("CRASH_RESTORE", { detail = "restored=" .. restored .. " unconfirmed=" .. unconfirmed })
     end
-    if not (type(res) == "table" and res.ok) then return R.blockRecovery() end
+    if not (type(res) == "table" and res.ok) then return R.blockRecovery(nil) end
     if kept == 0 then
         -- 只有已確認重播完畢才能清成高水位；失敗時舊串可能仍在，不能開放後續交易。
         local high = "H\t" .. num(R.md.nextClaimId - 1)
         if p.single == high then return end
         if not R.writeLog(J.path(), { high }, false) then
             failed(nil, "TRUNCATE")
-            R.blockRecovery()
+            R.blockRecovery(nil)
         end
         return
     end

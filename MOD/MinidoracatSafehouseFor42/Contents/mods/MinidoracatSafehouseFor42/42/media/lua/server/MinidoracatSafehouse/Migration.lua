@@ -352,7 +352,7 @@ function M.startup(now)
     local imports = lines and #lines <= M.MAX_LINES and parseImports(lines)
     if not imports then
         MSH.Audit.write("MIGRATION_CHECK", { code = "FILE_UNREADABLE" })
-        return R.blockRecovery()
+        return R.blockRecovery(M.manifestPath())
     end
     -- claimId 永不重用：先抬過檔案裡全部的 id（含別的世界、回滾掉的接管）與每一個標記原生（含玩家建的屋，
     -- registry 遺失時它們只剩原生）。必須在任何 allocId 之前（§4.2；recoverOrphans 在 order 20 才抬，太晚）

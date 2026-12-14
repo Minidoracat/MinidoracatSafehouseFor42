@@ -184,6 +184,7 @@ function R.init()
     local md = ModData.getOrCreate(MSH.TAG)
     R.md = md
     R.readOnly, R.recoveryBlocked = false, false
+    R.bothRoots, R.blockedBoth, R.storeFault = {}, false, false
     if md.schemaVersion == nil and md.claims == nil then
         md.schemaVersion = MSH.SCHEMA
         md.protocolVersion = MSH.PROTOCOL
@@ -468,7 +469,10 @@ R.bindings = R.bindings or {}
 R.overrides = R.overrides or {}
 R.spawns = R.spawns or {}
 R.spawnSeen = R.spawnSeen or {}   -- 名字 → true：私有檔出現過這個名字的 spawn 行（含刪除行；Respawn.migrateLegacy 用）
-R.bothRoots = R.bothRoots or {}   -- 相對路徑 → true：新舊兩根都有、沒有提交記號（inspect 擋下；Health 列 BothRoots）
+R.bothRoots = R.bothRoots or {}   -- 相對路徑 → true：新舊兩根都有、兩邊都沒有提交記號（openLog 擋下）
+-- 私檔停用的原因（Health 據此列 BothRoots／PrivateStore）：blockedBoth＝停用是某個私檔兩根都有造成的；storeFault＝有其他原因。
+-- 道路檔兩根都有只停道路紀錄（Exclusions.roadWritable），不算在這裡。
+R.blockedBoth, R.storeFault = R.blockedBoth or false, R.storeFault or false
 
 local function serverKey()
     local name = getServerName and getServerName() or nil
@@ -554,7 +558,10 @@ function R.loadPrivate()
         end
         R.privateUnreadable = R.privateBad > 0 or #lines > 200000
     end
-    if R.privateUnreadable then MSH.log("private store unreadable or damaged: " .. path) end
+    if R.privateUnreadable then
+        if lines == false and R.bothRoots[path] then R.blockedBoth = true else R.storeFault = true end
+        MSH.log("private store unreadable or damaged: " .. path)
+    end
 end
 
 local function appendLines(lines)
@@ -722,8 +729,7 @@ end
 local logs = {}
 local function statePath(path) return path .. ".state.txt" end
 
--- 未寫過的新根可以從 Lua 讀。兩邊都有卻無提交記號，可能是舊版 MOD 在 42.23 寫的（追加或整份改寫），
--- 新根存在時讀不到舊根，不能猜哪份完整：停寫，由管理員離線核對後移走不採用的那一份（README「兩處都有資料」）。
+-- 未寫過的新根可以從 Lua 讀；兩根都有、新根沒有提交記號就不可信（兩根都沒有記號的情況 openLog 先擋下並另外報）。
 local function inspect(path, lines)
     local current = atDestination(path)
     local legacy = present("Lua/", path)
@@ -742,28 +748,37 @@ local function inspect(path, lines)
     if state then
         if committed ~= current or #state ~= 1 or state[1] ~= "ok:" .. size or not fileSize(marker) then return nil end
     elseif current and legacy then
-        R.bothRoots[path] = true
         return nil
     end
     return { size = size, legacy = not current, marked = committed }
+end
+
+-- 兩根都有主檔、兩邊都沒有提交記號：可能是舊版 MOD 在 42.23 寫的（追加或整份改寫，含寫到一半的空檔、半行），
+-- 新根存在時讀不到舊根，不能猜哪份完整：停寫，由管理員離線核對後移走不採用的那一份（README「兩處都有資料」）。
+local function bothUnmarked(path)
+    local marker = statePath(path)
+    return atDestination(path) == true and present("Lua/", path) == true
+        and atDestination(marker) == false and present("Lua/", marker) == false
 end
 
 -- 缺檔回空表；不可信回 false；超限多回一行供稽核，但不開放寫入。
 function R.openLog(path, max)
     logs[path] = nil
     R.bothRoots[path] = nil
+    local both, unmarked = pcall(bothUnmarked, path)
+    if both and unmarked then
+        R.bothRoots[path] = true
+        MSH.log("storage conflict: " .. ROOT .. path .. " and Lua/" .. path
+            .. " both exist without a commit marker; writes stopped. Stop the server, back up both, check offline and keep one copy")
+        MSH.Audit.write("STORAGE_CONFLICT", { code = "BOTH_ROOTS", detail = path })
+        return false
+    end
     local lines = R.readLines(path, max + 1)
     if lines == false or (lines and #lines == 0) then return false end
     if lines and #lines > max then return lines end
     local ok, log = pcall(inspect, path, lines)
     if not ok or not log then
-        if R.bothRoots[path] then
-            MSH.log("storage conflict: " .. ROOT .. path .. " and Lua/" .. path
-                .. " both exist without a commit marker; writes stopped. Stop the server, back up both, check offline and keep one copy")
-            MSH.Audit.write("STORAGE_CONFLICT", { code = "BOTH_ROOTS", detail = path })
-        else
-            MSH.log("storage conflict or incomplete write; check both roots and " .. statePath(path))
-        end
+        MSH.log("storage conflict or incomplete write; check both roots and " .. statePath(path))
         return false
     end
     log.count, log.max = lines and #lines or 0, max
@@ -848,7 +863,7 @@ function R.writeLog(path, lines, append)
         logs[path] = nil
         MSH.log("storage write not confirmed; writes stopped: " .. path)
         if path == R.privatePath() then
-            R.privateUnreadable = true
+            R.privateUnreadable, R.storeFault = true, true
             MSH.Health.evaluate(getTimestampMs())
         end
         return false
@@ -857,8 +872,9 @@ function R.writeLog(path, lines, append)
     return true
 end
 
--- 高水位不明時連接管與孤屋修復都不能先拿號碼。
-function R.blockRecovery()
+-- 高水位不明時連接管與孤屋修復都不能先拿號碼。path：讀不開而停用的檔（兩根都有時 Health 列 BothRoots）。
+function R.blockRecovery(path)
+    if path ~= nil and R.bothRoots[path] then R.blockedBoth = true else R.storeFault = true end
     R.recoveryBlocked, R.readOnly = true, true
     MSH.Health.evaluate(getTimestampMs())
 end

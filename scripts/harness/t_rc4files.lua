@@ -121,40 +121,62 @@ return function(T)
         check(M.Registry.privateUnreadable and not M.Registry.setOverride("bob", 1), "完成標記還在，刪新不能復活舊檔")
         -- 正式服 12-14 的形狀（只取形狀）：舊根 5 行（1 H、2 C、2 行雙欄），舊版 MOD 在 42.23 清檔後新根只剩一行 H。
         T.section("舊版 MOD 先在 42.23 開過：兩根都有日誌，擋下直到管理員離線只留一份")
+        -- 世界沒重播過舊根那份（舊版清檔後的世界又回滾）：選哪一份，結果看得出來
         local function conflictState()
             seed()
+            old[journal] = nil
+            local high = "H\t" .. (T.boot().Registry.md.nextClaimId - 1)
             old[journal] = file("H\t3", "C\t4\t4\tamy\t1\tdeed\t1700000000000\t900,900,10,10,-\tAmy",
                 "C\t5\t5\tbob\t1\tfree\t1700000000000\t950,950,6,6,-\tBob", "I\t4", "X\t5")
-            local high = "H\t" .. (T.boot().Registry.md.nextClaimId - 1)
             T.files[journal], T.files[journal .. ".state.txt"], T.files[journal .. ".before.txt"] = file(high), nil, nil
             return T.deepcopy(old[journal]), high
+        end
+        local function blockers(m)
+            local set = {}
+            for _, b in ipairs(m.Health.state.blockers) do set[b] = true end
+            return set
         end
         local legacyJournal, high = conflictState()
         for n = 1, 2 do
             M = T.boot({ keepFiles = true, keepGmd = true })
-            local listed = false
-            for _, b in ipairs(M.Health.state.blockers) do listed = listed or b == "BothRoots" end
-            check(not M.Registry.ready() and M.Registry.recoveryBlocked and listed and T.logged("STORAGE_CONFLICT")
+            local b = blockers(M)
+            check(not M.Registry.ready() and M.Registry.recoveryBlocked and b.BothRoots and not b.PrivateStore
+                and T.logged("BOTH_ROOTS") and not M.Registry.get(4)
                 and #T.files[journal].lines == 1 and T.files[journal].lines[1] == high and not T.files[journal .. ".state.txt"]
                 and table.concat(old[journal].lines, "\n") == table.concat(legacyJournal.lines, "\n"),
-                "雙根不猜：停寫、列 BothRoots、兩份都不動、不補提交記號 #" .. n)
+                "雙根不猜：停寫、只列 BothRoots、不重播、兩份都不動、不補提交記號 #" .. n)
         end
         old[journal] = nil   -- 管理員核對後採用新根：舊根那份移到備份
         for n = 1, 2 do
             M = T.boot({ keepFiles = true, keepGmd = true })
-            check(M.Registry.ready() and not M.Registry.recoveryBlocked and T.files[journal].lines[1] == high
-                and #T.files[journal].lines == 1, "移走舊根後採用新根、重開照常 #" .. n)
+            check(M.Registry.ready() and not M.Registry.recoveryBlocked and not M.Registry.get(4) and T.files[journal].lines[1] == high
+                and #T.files[journal].lines == 1, "移走舊根後採用新根：舊根獨有的屋不回來、重開照常 #" .. n)
         end
         local fresh = M.Registry.newRecord({ claimId = M.Registry.allocId(), owner = "erin", source = "free", createdAt = T.now,
             rects = { { x = 760, y = 760, w = 6, h = 6 } } })
         M.Journal.created(fresh, T.now)
         check(string.find(T.files[journal].lines[2] or "", "C\t" .. fresh.claimId .. "\t", 1, true) == 1, "採用後照常記帳")
+        M = T.boot({ keepFiles = true, keepGmd = true })
+        check(M.Registry.ready() and T.files[journal .. ".state.txt"] ~= nil, "採用後記帳有提交記號、重開照常")
         legacyJournal, high = conflictState()
         T.files[journal] = nil   -- 另一種決定：採用舊根，新根那份移到備份
         for n = 1, 2 do
             M = T.boot({ keepFiles = true, keepGmd = true })
-            check(M.Registry.ready() and not M.Registry.recoveryBlocked and table.concat(old[journal].lines, "\n") == table.concat(legacyJournal.lines, "\n"),
-                "移走新根後照舊根重播、舊根不動、重開照常 #" .. n)
+            local four = M.Registry.get(4)
+            check(M.Registry.ready() and not M.Registry.recoveryBlocked and four ~= nil and four.owner == "amy" and not M.Registry.get(5)
+                and M.Registry.md.nextClaimId > 40 and table.concat(old[journal].lines, "\n") == table.concat(legacyJournal.lines, "\n"),
+                "移走新根後照舊根重播：已確認的 4 補回、放棄的 5 不復活、配號不退、舊根不動 #" .. n)
+        end
+        -- 新根是舊版寫到一半的空檔或半行：照樣報兩根衝突；同時另有私檔損壞就兩項都列
+        for _, shape in ipairs({ "empty", "noLF", "mixed" }) do
+            conflictState()
+            if shape == "empty" then T.files[journal] = file()
+            elseif shape == "noLF" then T.files[journal].noLF = true
+            else old[private].lines[2] = "1\tover\tamy\tx" end
+            M = T.boot({ keepFiles = true, keepGmd = true })
+            local b = blockers(M)
+            check(not M.Registry.ready() and T.logged("BOTH_ROOTS") and b.BothRoots
+                and (shape == "mixed") == (b.PrivateStore == true), "兩根衝突 " .. shape)
         end
         T.section("未知來源、損毀、靜默失敗與中斷")
         for _, fault in ipairs({ "conflict", "empty", "bad", "read", "exception", "unknown", "pending", "short", "silent" }) do
@@ -173,6 +195,10 @@ return function(T)
             local f = T.files[private]
             check(not M.Registry.setOverride("bob", 7) and not M.Registry.override("bob") and
                 (fault == "short" or f == T.files[private]), fault .. "：不確認就不更新、既有檔不動")
+            if fault == "conflict" then
+                local b = blockers(M)
+                check(T.logged("BOTH_ROOTS") and b.BothRoots and not b.PrivateStore, "private 兩根衝突：列 BothRoots")
+            end
             if fault == "short" or fault == "silent" then
                 M = T.boot({ keepFiles = true })
                 check(M.Registry.privateUnreadable and not M.Registry.setOverride("bob", 8), fault .. "：重啟保留中斷現場")
@@ -199,8 +225,14 @@ return function(T)
                 if path == roads then
                     M.Exclusions.keepRoads({ 202, 203, "blends_street_01_80" })
                     check(not M.Exclusions.roadWritable, "道路檔保護 " .. fault)
+                    -- 道路檔只停道路紀錄（ROAD_FILE 提示），不讓整個 MOD 停用
+                    if fault == "conflict" then check(T.logged("BOTH_ROOTS") and not M.Health.blocked(), "道路檔兩根衝突：只停道路紀錄") end
                 else
                     check(not M.Registry.ready() and not M.Registry.get(7), "復原前封鎖 " .. path .. " " .. fault)
+                    if fault == "conflict" then
+                        local b = blockers(M)
+                        check(T.logged("BOTH_ROOTS") and b.BothRoots and not b.PrivateStore, "兩根衝突列 BothRoots " .. path)
+                    end
                 end
             end
             seed()

@@ -155,7 +155,9 @@ return function(T)
     local sb = SandboxVars.MinidoracatSafehouse
     SandboxVars.MinidoracatSafehouse = nil
     MSH.Registry.readOnly, MSH.Registry.privateUnreadable = true, true
+    MSH.Registry.blockedBoth, MSH.Registry.storeFault = true, true
     H.evaluate(T.now)
+    MSH.Registry.blockedBoth, MSH.Registry.storeFault = false, false
     SandboxVars.MinidoracatSafehouse = sb
     local missing = {}
     for _, lang in ipairs({ "CH", "EN" }) do
@@ -170,7 +172,7 @@ return function(T)
             end
         end
     end
-    check(#H.state.blockers == #H.BLOCKERS + 3 and #H.state.warnings == 3 and #missing == 0,
+    check(#H.state.blockers == #H.BLOCKERS + 4 and #H.state.warnings == 3 and #missing == 0,
         "每個必要設定與建議都有逐項說明（缺 " .. table.concat(missing, ",") .. "）")
 
     T.section("Identity：principal、綁定、改名證據、身分異常")

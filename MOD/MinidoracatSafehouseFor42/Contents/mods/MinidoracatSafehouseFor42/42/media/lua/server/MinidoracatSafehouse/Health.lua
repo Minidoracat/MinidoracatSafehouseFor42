@@ -70,11 +70,10 @@ function H.evaluate(now)
     if not MSH.Settings.readable() then blockers[#blockers + 1] = "SandboxVars" end
     local R = MSH.Registry
     if R ~= nil and R.readOnly and not R.recoveryBlocked then blockers[#blockers + 1] = "RegistrySchema" end
-    -- 新舊兩根都有同名檔（舊版 MOD 在 42.23 寫過）另列一項，告訴管理員要離線核對、只留一份
+    -- 新舊兩根都有同名檔（舊版 MOD 在 42.23 寫過）另列一項，告訴管理員要離線核對、只留一份；同時有別的原因就兩項都列
     if R ~= nil and (R.privateUnreadable or R.recoveryBlocked) then
-        local item = "PrivateStore"
-        for _ in pairs(R.bothRoots) do item = "BothRoots" break end   -- Kahlua 沒有 next()
-        blockers[#blockers + 1] = item
+        if R.blockedBoth then blockers[#blockers + 1] = "BothRoots" end
+        if R.storeFault or not R.blockedBoth then blockers[#blockers + 1] = "PrivateStore" end
     end
     -- 區域檔（Zones.lua，同一個私有目錄）開服就讀不開或不合規：不然玩家能在讀不到的禁建區裡建立。另列一項：修好 zones.json
     -- 輪詢採用就解除，不必重開服（PrivateStore 要查權限、重開服）
