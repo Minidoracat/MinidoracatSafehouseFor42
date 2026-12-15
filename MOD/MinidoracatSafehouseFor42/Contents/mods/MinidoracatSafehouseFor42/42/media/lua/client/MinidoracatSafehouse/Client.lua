@@ -152,6 +152,10 @@ function C.onResult(args)
     local p = rid ~= nil and C.pending[rid] or nil
     if p == nil or p.command ~= args.command then return end
     C.pending[rid] = nil
+    if args.code == MSH.CODE.IDENTITY_UNVERIFIED and C.claims.at ~= nil then
+        C.claims = { mine = {}, shared = {}, byId = {} }
+        C.emit("claims", C.claims)
+    end
     deliver(p, args)
     C.emit("result", args)
 end
@@ -235,6 +239,7 @@ function C.refreshList(cb)
     C.listCbs, C.listAgain = {}, false
     C.listRid = C.send("list", {}, function(res)
         if res.ok then
+            C.loginRetryAt = nil
             local mine, shared, byId = {}, {}, {}
             for _, row in ipairs(res.claims or {}) do
                 byId[row.claimId] = row
@@ -250,7 +255,14 @@ function C.refreshList(cb)
             end
         end
         C.listRid = nil
-        if C.listAgain then C.refreshList() end
+        if C.listAgain then
+            if res.code == MSH.CODE.IDENTITY_UNVERIFIED then
+                for _, f in ipairs(C.listCbs) do cbs[#cbs + 1] = f end
+                C.listCbs, C.listAgain = {}, false
+            else
+                C.refreshList()
+            end
+        end
         for _, f in ipairs(cbs) do
             local ok, err = pcall(f, res)
             if not ok then MSH.log("callback list failed: " .. tostring(err)) end

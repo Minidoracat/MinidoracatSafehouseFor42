@@ -1125,7 +1125,7 @@ function AP.checkFix(P)
 end
 
 -- 遷移（自動接管原版安全屋，§9）：狀態、等待原因、已接管與依原因略過的筆數、這次開服的當機修復
-AP.MIG_SKIPS = { "BAD_RECT", "BAD_OWNER", "DUPLICATE_RECT", "DUPLICATE_ID", "OVER_CAP" }
+AP.MIG_SKIPS = { "BAD_RECT", "BAD_OWNER", "IDENTITY", "DUPLICATE_RECT", "DUPLICATE_ID", "OVER_CAP" }
 function AP.layoutMigration(P, pg)
     local m = P.migration
     if type(m) ~= "table" then return end

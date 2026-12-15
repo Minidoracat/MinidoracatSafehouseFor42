@@ -559,12 +559,16 @@ function W:applyWant()
 end
 
 function W:onClaims()
-    self.listState = "ready"
+    if MSH.Client.claims.at == nil then
+        self.listState, self.listCode = "error", MSH.CODE.IDENTITY_UNVERIFIED
+    else
+        self.listState, self.listCode = "ready", nil
+    end
     self:applyWant()
     local sel = self.selectedId
     if sel ~= nil then
         local row = MSH.Client.claims.byId[sel]
-        if row == nil then
+        if row == nil or (self.detail and row.actorRole ~= self.detail.actorRole) then
             self:clearSelection()
         elseif self.detail and row.revision ~= self.detail.revision and self.busy == nil then
             self:loadDetail()

@@ -5,7 +5,7 @@
 return function(T)
     local check = T.check
     local DAY, MIN = 86400000, 60000
-    local CAPS = { entitlements = true, subscriptions = true, rentals = true, setPlan = true, freeze = true,
+    local CAPS = { loginNameOnly = true, entitlements = true, subscriptions = true, rentals = true, setPlan = true, freeze = true,
         rentalPeriods = true }
     local MSH, R
 
@@ -140,6 +140,34 @@ return function(T)
     check(detail("gail", g0).idle.kind == "free" and detail("gail", g0).idle.insure == nil, "ABSENT：free、沒有購買資訊")
     run(14 * DAY + 20 * MIN)
     check(released(g0), "ABSENT：14 天收回")
+    for _, config in ipairs({ { econ = { revision = 1 } },
+        { econ = false, mods = { "MinidoracatSafehouseFor42", "MinidoracatEconomyFor42" } } }) do
+        boot(config)
+        local held = seed("gail", { rect(100, 100, 5, 5) }, 2)
+        minute()
+        run(14 * DAY + 20 * MIN)
+        check(alive(held) and detail("gail", held).idle.kind == "unknown", "已裝但異常：不按免費 14 天收回")
+    end
+
+    do
+        boot()
+        local held = seed("gail", { rect(100, 100, 5, 5) }, 2)
+        minute()
+        local api = MinidoracatEconomy.v1
+        local paidUntil = T.now + 16 * DAY
+        T.econInsure("gail", 2, lease("hot", "active", paidUntil))
+        MinidoracatEconomy.v1 = nil
+        run(14 * DAY + 20 * MIN)
+        check(alive(held) and detail("gail", held).idle.kind == "unknown", "運作中失去 Economy 不當成沒有保險或付費名額")
+        local md = MSH.Idle.state()
+        check(not md.ins.gail and #MSH.Idle.insQueue == 1, "保險通知留待原 API 恢復，不提前套用")
+        MinidoracatEconomy.v1 = api
+        T.tick(1)
+        check(#MSH.Idle.insQueue == 0 and md.ins.gail and md.ins.gail[2].live == paidUntil,
+            "沒有新通知也會補記故障前的保險到期時間")
+        minute()
+        check(alive(held) and detail("gail", held).idle.insuredMs > 0, "原 API 恢復後按實際保險接續")
+    end
 
     T.section("保險：期間視同到訪、結束後重新倒數；自然到期被移除照算、退款不算")
     boot()
@@ -417,7 +445,7 @@ return function(T)
     local ok2, why2 = MSH.Idle.canInsure("rae", 1, "rental")
     check(ok2 == false and why2 == "NOT_INSURABLE", "那一級全部由租用名額保護：保險沒有作用，NOT_INSURABLE")
     check(alive(rentAll), "（對照）屋還在")
-    boot({ econ = { revision = 4, caps = { entitlements = true, subscriptions = true, rentals = true, setPlan = true,
+    boot({ econ = { revision = 4, caps = { loginNameOnly = true, entitlements = true, subscriptions = true, rentals = true, setPlan = true,
         freeze = true } } })
     T.sandbox("IdleInsure", true)
     seed("old", { rect(100, 100, 5, 5) }, 1)

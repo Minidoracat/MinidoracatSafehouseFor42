@@ -2,7 +2,7 @@
 -- registry 是 managed／legacy 安全屋的唯一真相，伺服器是唯一寫入者（計畫 §4.2）：
 --   任何已登入的客戶端都能 ModData.request 整張表（GlobalModData.java:180-197），所以只放刻意公開的資料；
 --   客戶端 transmit 同 tag 時 Java 只觸發 OnReceiveGlobalModData、不寫回（GlobalModDataPacket.java:45-55），本 MOD 不聽這個事件。
--- 私有資料（個人上限 overrides、身分綁定 bindings、重生點 spawns）不進 Global ModData 也不進沙盒，
+-- 私有資料（個人上限、離線分享名冊、重生點）不進 Global ModData 也不進沙盒，
 -- 私有檔按行追加；42.23 起逐檔核對來源與提交結果，不把讀得到的舊檔當成追加目標。
 
 if isClient() then return end
@@ -461,11 +461,9 @@ function R.estimateBytes(extra)
 end
 
 -- ===== 伺服器私有儲存 =====
--- 每行：1<TAB>bind<TAB>名字<TAB>SteamID 十進位<TAB>來源<TAB>毫秒  或  1<TAB>over<TAB>名字<TAB>上限（-1＝刪除）
---   或  1<TAB>spawn<TAB>名字<TAB>x<TAB>y<TAB>z（重生點，整數格）  或  1<TAB>spawn<TAB>名字<TAB>-（刪除重生點）
--- 同一名字最後一行為準；壞行略過並計數。
-
-R.bindings = R.bindings or {}
+-- TAB 分隔：1 seen 名字；1 over 名字 上限（-1 刪除）；1 spawn 名字 x y z（或 - 刪除）。
+-- 名額和重生點各以同名最後一行為準，名冊不授予房屋權限。
+R.knownNames = R.knownNames or {}
 R.overrides = R.overrides or {}
 R.spawns = R.spawns or {}
 R.spawnSeen = R.spawnSeen or {}   -- 名字 → true：私有檔出現過這個名字的 spawn 行（含刪除行；Respawn.migrateLegacy 用）
@@ -482,24 +480,6 @@ end
 
 function R.privatePath()
     return "MinidoracatSafehouse/" .. serverKey() .. "/private.txt"
-end
-
--- SteamID 是 long，進 Lua 變 double（捨入到 16 的倍數）；文字用兩半拼出精確十進位，
--- 不用 tostring／%d（≥1e14 會變科學記號，家族 conventions「玩家身分」第 4 點；Economy Id.sidText）
-function R.sidText(v)
-    local hi = math.floor(v / 1e9)
-    local lo = v - hi * 1e9
-    if lo < 0 then hi, lo = hi - 1, lo + 1e9 elseif lo >= 1e9 then hi, lo = hi + 1, lo - 1e9 end
-    local low = tostring(math.floor(lo))
-    if hi <= 0 then return low end
-    return tostring(math.floor(hi)) .. string.rep("0", 9 - #low) .. low
-end
-
-local function sidFromText(text)
-    if type(text) ~= "string" or #text > 19 or not string.find(text, "^%d+$") then return nil end
-    local n = tonumber(text)
-    if n == nil or n <= 0 or n ~= n then return nil end
-    return n + 0.0
 end
 
 -- 歷史檔只檢查名稱結構；禁詞清單改動不能讓其他帳號停用。授權時仍用 validUsername。
@@ -523,61 +503,88 @@ local function parseSpawn(f)
     return f[3], { x = x, y = y, z = z }
 end
 
-local function applyLine(line)
-    local f = R.splitTabs(line)
-    if f[1] ~= "1" then return false end
-    if f[2] == "bind" and #f == 6 and R.storedName(f[3]) then
-        local sid, at = sidFromText(f[4]), tonumber(f[6])
-        if sid == nil or not MSH.isFinite(at) or f[5] == "" then return false end
-        R.bindings[f[3]] = { sid = sid, src = f[5], at = at }
-        return true
-    elseif f[2] == "over" and #f == 4 and R.storedName(f[3]) then
-        local n = tonumber(f[4])
-        if not MSH.isInt(n) then return false end
-        if n < 0 then R.overrides[f[3]] = nil else R.overrides[f[3]] = n end
-        return true
-    elseif f[2] == "spawn" then
-        local name, pt = parseSpawn(f)
-        if name == nil then return false end
-        R.spawns[name] = pt or nil
-        R.spawnSeen[name] = true
-        return true
-    end
-    return false
+-- 舊 bind 和未發版的 init／move 只提供曾登入的名字。只驗行格式，不比對或保存帳號數值。
+local function field(s)
+    return not MSH.hasControl(s) and string.find(s, "%S") ~= nil
 end
 
--- 開服時讀一次；檔案存在卻讀不開就 fail closed（health blocked），不當成全新伺服器
+local function receiptNumber(s)
+    return #s == 17 and string.find(s, "^%d+$") ~= nil
+end
+
+local function ticket(s)
+    return #s <= 64 and string.find(s, "^[A-Za-z0-9_%-]+$") ~= nil
+end
+
+local function applyLine(state, line)
+    local f = R.splitTabs(line)
+    local version, kind, name = f[1], f[2], f[3]
+    if not R.storedName(name) then return false end
+    if version == "2" then
+        if kind == "move" and #f == 10 then
+            local at = tonumber(f[8])
+            if not receiptNumber(f[4]) or not receiptNumber(f[5]) or not ticket(f[6])
+                or (f[7] ~= "" and not ticket(f[7])) or not MSH.isInt(at) or at <= 0
+                or not field(f[9]) or not field(f[10]) then return false end
+        elseif kind == "init" and #f == 6 then
+            local at = tonumber(f[6])
+            if not receiptNumber(f[4]) or not field(f[5]) or not MSH.isInt(at) or at <= 0 then return false end
+        else
+            return false
+        end
+    elseif version ~= "1" then
+        return false
+    elseif kind == "over" and #f == 4 then
+        local n = tonumber(f[4])
+        if not MSH.isInt(n) or n < -1 then return false end
+        if n < 0 then state.overrides[name] = nil else state.overrides[name] = n end
+        return true
+    elseif kind == "spawn" then
+        local user, pt = parseSpawn(f)
+        if user == nil then return false end
+        state.spawns[user] = pt or nil
+        state.spawnSeen[user] = true
+        return true
+    elseif kind == "bind" and #f == 6 then
+        if #f[4] > 19 or not string.find(f[4], "^%d+$") or not string.find(f[4], "[1-9]")
+            or not field(f[5]) or not MSH.isFinite(tonumber(f[6])) then return false end
+    elseif kind ~= "seen" or #f ~= 3 then
+        return false
+    end
+    state.knownNames[name] = true
+    return true
+end
+
+-- 整份通過才採用，不讓前半份的名額或重生點在壞檔時生效。
 function R.loadPrivate()
-    R.bindings, R.overrides, R.spawns, R.spawnSeen = {}, {}, {}, {}
     R.privateUnreadable, R.privateBad = true, 0
+    R.namesVersion = (R.namesVersion or 0) + 1
     local path = R.privatePath()
     local lines = R.openLog(path, 200000)
-    if lines then
+    if lines and #lines <= 200000 then
+        local state = { knownNames = {}, overrides = {}, spawns = {}, spawnSeen = {} }
         for _, line in ipairs(lines) do
-            if not applyLine(line) then R.privateBad = R.privateBad + 1 end
+            if not applyLine(state, line) then R.privateBad = R.privateBad + 1 end
         end
-        R.privateUnreadable = R.privateBad > 0 or #lines > 200000
+        if R.privateBad == 0 then
+            R.knownNames, R.overrides, R.spawns, R.spawnSeen = state.knownNames, state.overrides, state.spawns, state.spawnSeen
+            R.privateUnreadable = false
+            return
+        end
     end
-    if R.privateUnreadable then
-        if lines == false and R.bothRoots[path] then R.blockedBoth = true else R.storeFault = true end
-        MSH.log("private store unreadable or damaged: " .. path)
-    end
+    R.knownNames, R.overrides, R.spawns, R.spawnSeen = {}, {}, {}, {}
+    if lines == false and R.bothRoots[path] then R.blockedBoth = true else R.storeFault = true end
+    MSH.log("private store unreadable or damaged: " .. path)
 end
 
 local function appendLines(lines)
     return not R.privateUnreadable and R.writeLog(R.privatePath(), lines, true)
 end
 
-function R.binding(name)
-    return R.bindings[name]
-end
-
--- 先寫檔、成功才改記憶體
-function R.setBinding(name, sid, src, now)
-    if not MSH.validUsername(name) or not MSH.isFinite(sid) or sid <= 0 then return false end
-    local line = table.concat({ "1", "bind", name, R.sidText(sid), MSH.logSafe(src), tostring(math.floor(now)) }, "\t")
-    if not appendLines({ line }) then return false end
-    R.bindings[name] = { sid = sid, src = src, at = now }
+function R.remember(name)
+    if R.knownNames[name] then return true end
+    if not R.storedName(name) or not appendLines({ "1\tseen\t" .. name }) then return false end
+    R.knownNames[name] = true
     R.namesVersion = (R.namesVersion or 0) + 1
     return true
 end

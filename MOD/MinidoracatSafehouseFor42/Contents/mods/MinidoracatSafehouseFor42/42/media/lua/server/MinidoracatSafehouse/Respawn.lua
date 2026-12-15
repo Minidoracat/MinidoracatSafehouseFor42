@@ -3,8 +3,8 @@
 -- 設點：伺服器設定 SafehouseAllowRespawn 開著、claim ACTIVE、自己在那間有角色（Claims.roleOf），而且伺服器端座標
 --   （不是客戶端送的）落在那間的某一塊裡。點＝當時站的那一格。
 -- 套用：伺服器 OnNewGame（CreatePlayerPacket.java:301：原版已選好出生點，新角色還沒存進資料庫、也還沒回傳客戶端，
---   :302-307）把新角色放到點上。身分照 Identity.principal（Steam 模式比對綁定的 SteamID；:296-300 先設好名字與
---   SteamID）。點失效（沒有 ACTIVE 的 claim 含這一格、或自己在那間沒有角色）或總開關關著就不動：原版出生點照舊，
+--   :302-307）把新角色放到點上。身分用 :296 設定的連線登入名。
+--   點失效（沒有 ACTIVE 的 claim 含這一格、或自己在那間沒有角色）或總開關關著就不動：原版出生點照舊，
 --   點保留（之後恢復資格又能用）。只改這個還沒送出的新角色，不移動活著的玩家、不用傳送 API。
 --   樓上（或地下）的點：伺服器拿得到那格、而且那格是可站的地板（IsoCell.getGridSquare，IsoCell.java:3190，沒載入回 nil；
 --   IsoGridSquare.TreatAsSolidFloor，IsoGridSquare.java:7704-7716：solidfloor 旗標、樓梯或斜面）才用存的 z，
@@ -85,18 +85,14 @@ function Rs.set(ctx)
     local p = ctx.player
     local x, y, z = math.floor(p:getX()), math.floor(p:getY()), math.floor(p:getZ())
     if not Rect.listContains(rec.rects, x, y) then return S.fail(CODE.NOT_ON_SITE) end
-    local bad = C.bindActor(ctx)
-    if bad then return S.fail(bad) end
     if not R.setSpawn(ctx.who, { x = x, y = y, z = z }) then return S.fail(CODE.SAVE_FAILED) end
     MSH.Audit.write("RESPAWN_SET", { actor = ctx.who, claimId = rec.claimId })
     return S.ok({ claimId = rec.claimId, x = x, y = y, z = z })
 end
 
--- clearRespawn {}：沒有點也回 OK；有點要刪時照其他 mutation 先綁定 actor（Claims.bindActor，改名跡象就拒絕）
+-- clearRespawn {}：沒有點也回 OK。
 function Rs.clear(ctx)
     if R.spawn(ctx.who) == nil then return S.ok({}) end
-    local bad = C.bindActor(ctx)
-    if bad then return S.fail(bad) end
     if not R.setSpawn(ctx.who, nil) then return S.fail(CODE.SAVE_FAILED) end
     MSH.Audit.write("RESPAWN_CLEAR", { actor = ctx.who })
     return S.ok({})
@@ -120,6 +116,7 @@ function Rs.standZ(pt)
 end
 
 -- 伺服器 OnNewGame（首次進場、重生、分割畫面加入）。這個 player 還不在線上名單（online=false），
+-- 正式上線另從 DB 建新物件（GameServer.java:2730-2757、ServerPlayerDB.java:255），這裡不登記名冊。
 -- 不要用 getPlayerByUserName。丟錯會中斷原版建角色，整段包 pcall
 function Rs.onNewGame(player)
     if player == nil or not S.enabled or not S.ready or not Rs.allowed() then return end

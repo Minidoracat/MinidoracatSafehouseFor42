@@ -92,13 +92,13 @@ local function rosterNames()
     return n
 end
 
--- 受影響且在線的人收到 changed（客戶端重抓 list）；getUsername 只用來找收件人，不做授權
+-- 受影響且仍有有效身分的在線玩家收到 changed。
 local function pushChanged(id, names, defer)
     defer(function()
         local list = getOnlinePlayers()
         for i = 0, list:size() - 1 do
             local p = list:get(i)
-            if names[p:getUsername()] then sendServerCommand(p, MSH.MODULE, "changed", { claimId = id }) end
+            if names[MSH.Identity.principal(p)] then sendServerCommand(p, MSH.MODULE, "changed", { claimId = id }) end
         end
     end)
 end
@@ -185,7 +185,7 @@ end
 
 -- 指令的目標紀錄：沒有角色 NOT_FOUND；need 決定屋主以外要什麼位元 → 不符 NOT_OWNER：
 --   "owner"＝只限屋主；"manage"＝MANAGE；"invite"＝MANAGE 或 INVITE（邀請新人，share 再細分）。
--- 只在 active 操作；expectedRevision 要相符；通過後綁定 actor（Claims.bindActor）。
+-- 只在 active 操作；expectedRevision 要相符。
 -- 回傳 rec, isOwner, actor 的位元 或 nil, code
 local function target(ctx, need)
     local a = ctx.args
@@ -199,8 +199,6 @@ local function target(ctx, need)
     if not allowed then return nil, CODE.NOT_OWNER end
     if rec.lifecycle ~= LC.ACTIVE then return nil, CODE.WRONG_LIFECYCLE end
     if a.expectedRevision ~= rec.revision then return nil, CODE.STALE_REVISION end
-    local bad = MSH.Claims.bindActor(ctx)
-    if bad then return nil, bad end
     return rec, owner, bits
 end
 
@@ -248,11 +246,9 @@ end
 
 -- ===== 分享對象：存在檢查與候選 =====
 
--- 伺服器認得的玩家：在線、Steam 模式登入過（bindings，Identity.bindOnLogin）、管理員設過個人名額（overrides）、
---   某一間的屋主或成員。原版帳號資料庫 Lua 讀不到（ServerWorldDatabase 沒有 expose）；非 Steam 伺服器沒有 bindings，
---   要對方在線或已經和某一間安全屋有關
+-- 在線、離線名冊、個人名額、屋主或成員。名冊只供精確名稱比對。
 function Sh.known(name)
-    if R.binding(name) ~= nil or R.override(name) ~= nil or N.onlinePlayer(name) ~= nil then return true end
+    if R.knownNames[name] or R.override(name) ~= nil or N.onlinePlayer(name) ~= nil then return true end
     for id, rec in pairs(R.md.claims) do
         if MSH.isInt(id) and type(rec) == "table" and not rec.malformed
             and (rec.owner == name or MSH.Claims.grantOf(rec, name) ~= nil) then
@@ -272,7 +268,7 @@ end
 --   名字完全相符（分大小寫）的已知玩家、自己的安全屋分享過的人、名字含關鍵字（不分大小寫）的在線玩家，
 --   最多 Sh.CANDIDATES 位，rows＝{ name, online }。離線的已知玩家只在完全相符時列出，不能用關鍵字列舉全服玩家。
 --   不列自己與屋主；只有 INVITE 的成員不列這間已經有資格的人（伺服器不讓他動既有成員，memberMayShare）。
---   只有能在這間新增分享的人能查（同 share 的 target(ctx, "invite")，但不比 revision、不綁定）
+--   只有能在這間新增分享的人能查（同 share 的 target(ctx, "invite")，但不比 revision）
 function Sh.candidates(ctx)
     local rec = R.get(ctx.args.claimId)
     if rec == nil or not R.isLive(rec) or rec.malformed then return S.fail(CODE.NOT_FOUND) end
@@ -286,7 +282,7 @@ function Sh.candidates(ctx)
     if S.netUp then
         local list = getOnlinePlayers()
         for i = 0, list:size() - 1 do
-            local name = list:get(i):getUsername()
+            local name = MSH.Identity.principal(list:get(i))
             if MSH.validUsername(name) then online[name] = true end
         end
     end
@@ -392,8 +388,6 @@ function Sh.leave(ctx)
     if g == nil then
         return S.fail(MSH.Claims.roleOf(rec, ctx.who) and CODE.BAD_USER or CODE.NOT_FOUND)
     end
-    local bad = MSH.Claims.bindActor(ctx)
-    if bad then return S.fail(bad) end
     local old = toSet(N.desiredPlayers(rec))
     table.remove(rec.grants, i)
     R.touch(rec)

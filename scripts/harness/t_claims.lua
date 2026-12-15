@@ -145,10 +145,6 @@ return function(T)
     MSH.LIMIT.REGISTRY_BYTES, MSH.LIMIT.NATIVE_NAMES = 256 * 1024, 0
     rejects(p, { rects = { good }, deedType = D1 }, "ROSTER_FULL", "原生名單名字總數上限", D1)
     MSH.LIMIT.NATIVE_NAMES = 4096
-    T.steam, T.failWrites = true, true
-    local br = rejects(p, { rects = { good }, deedType = D1 }, "BIND_REFUSED", "Steam 模式綁定寫不進去：拒絕建立", D1)
-    check(br.reason == "WRITE_FAILED", "BIND_REFUSED 帶原因")
-    T.steam, T.failWrites = false, false
 
     -- Exclusions 結果碼原樣帶回（測試暫時覆寫）
     if MSH.Exclusions == nil then
@@ -354,25 +350,25 @@ return function(T)
     rejects(wy, { rects = { rect(3700, 3700, math.huge, 10) }, deedType = D1 }, "BAD_ARGS", "+Infinity：BAD_ARGS", D1)
     rejects(wy, { rects = { rect(-math.huge, 3700, 10, 10) }, deedType = D1 }, "BAD_ARGS", "-Infinity：BAD_ARGS", D1)
 
-    T.section("綁定與個人上限不在 Global ModData（§12.1 #14／#18）")
+    T.section("名冊與個人上限不在 Global ModData")
     boot({ steam = true })
     local wes = T.player({ name = "wes", x = 3805, y = 3805, sid = 76561198000000123, items = { D1 } })
     res = T.cmd(wes, "create", { rects = { rect(3800, 3800, 10, 10) }, deedType = D1 })
     R.setOverride("wes", 4)
-    check(res.ok and R.binding("wes") ~= nil and R.override("wes") == 4, "綁定與覆寫已寫入")
-    local sidText, leaks = R.sidText(wes.sid), {}
+    T.tick(12)
+    check(res.ok and R.knownNames.wes and R.override("wes") == 4, "名冊與覆寫已寫入")
+    local leaks = {}
     local function scan(t, path)
         for k, v in pairs(t) do
             local at = path .. "." .. tostring(k)
-            if k == "bindings" or k == "overrides" or v == wes.sid
-                or (type(v) == "string" and string.find(v, sidText, 1, true)) then
+            if k == "knownNames" or k == "overrides" or v == wes.sid then
                 leaks[#leaks + 1] = at
             end
             if type(v) == "table" then scan(v, at) end
         end
     end
     scan(T.gmd, "gmd")
-    check(#leaks == 0, "Global ModData 沒有 bindings、overrides、Steam ID（" .. table.concat(leaks, " ") .. "）")
+    check(#leaks == 0, "Global ModData 沒有 knownNames、overrides、Steam ID（" .. table.concat(leaks, " ") .. "）")
 
     T.section("預檢：一次回報多項、不寫入")
     boot({ sandbox = { Tier2FreeSlots = 1 } })
@@ -390,7 +386,7 @@ return function(T)
     check(byName.roads == nil and byName.resources == nil,
         "超過該級上限：不掃道路與資源點（協定層 HARD_SIDE 比各級上限大，預檢不能拿來放大伺服器的工作量）")
     check(#T.houses == houses and #T.syncs == syncs and recCount() == 0 and deeds(kai, D1) == 1
-        and R.binding("kai") == nil, "預檢不建原生、不扣地契、不寫綁定")
+        and not R.knownNames.kai, "預檢不建原生、不扣地契、不寫名冊")
     res = T.cmd(kai, "preview", { rects = { rect(4000, 4000, 81, 10) }, deedType = D2 })
     check(res == nil, "預檢 500 ms 內重送：丟掉、不回覆")
     T.advance(500)

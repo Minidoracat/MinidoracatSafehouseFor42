@@ -283,17 +283,18 @@ return function(T)
         T.sandbox("ClearZombiesAtHome", true)
         T.sandbox("ClearZombiesAfterHours", 0)
         SafeHouse.addSafeHouse(100, 100, 14, 14, "carol")
-        MSH.Registry.setBinding("carol", 76561198000000201, "NEWGAME", T.now)
-        local fake = T.player({ name = "carol", sid = 76561198000000299, x = 105.5, y = 105.5 })
+        local fake = T.player({ name = "guest", x = 105.5, y = 105.5 })
+        MSH.Identity.principal(fake)
+        fake.name = "carol"
         local z = T.zombie(105, 105)
         Z.lastSweep = nil
         T.tick()
-        check(z.removed == 0, "同名但 SteamID 和綁定不符：不算在家")
+        check(z.removed == 0, "同物件改名：不算在家")
         T.disconnect(fake)
         T.player({ name = "carol", sid = 76561198000000201, x = 105.5, y = 105.5 })
         Z.lastSweep = nil
         T.tick()
-        check(z.removed == 1, "SteamID 和綁定相符：照常清")
+        check(z.removed == 1, "新物件原登入名相符：照常清")
     end
 
     do

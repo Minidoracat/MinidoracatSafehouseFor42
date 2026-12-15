@@ -120,9 +120,12 @@ end
 -- ===== 偵測與註冊（VM-Econ:29-104）=====
 
 function E.api()
-    local api = MinidoracatEconomy and MinidoracatEconomy.v1
-    local caps = api and api.CAPABILITIES
-    if api and api.API_MAJOR == 1 and (api.API_REVISION or 0) >= 2 and type(caps) == "table"
+    if type(MinidoracatEconomy) ~= "table" then return nil end
+    local api = MinidoracatEconomy.v1
+    if type(api) ~= "table" then return nil end
+    local caps = api.CAPABILITIES
+    if api.API_MAJOR == 1 and MSH.isInt(api.API_REVISION) and api.API_REVISION >= 2
+        and type(caps) == "table" and caps.loginNameOnly == true
         and caps.entitlements == true and caps.subscriptions == true and caps.rentals == true and caps.setPlan == true
         and type(api.registerSource) == "function" then
         return api
@@ -139,17 +142,39 @@ end
 E.validator = E.validator or function(...) return MSH.Economy.validatePurchase(...) end
 E.listener = E.listener or function(u, p, snap) MSH.Economy.onChanged(u, p, snap) end
 
+-- 全域尚未出現不等於沒安裝；只有載入清單能確定缺席。
+local function absent()
+    local list = getActivatedMods()
+    for i = 0, list:size() - 1 do
+        local id = string.gsub(tostring(list:get(i)), "^\\", "")
+        if id == "MinidoracatEconomyFor42" then return false end
+    end
+    return true
+end
+
+-- 啟動後若 API 消失或被換掉，查詢也不能沿用先前的 READY。
+function E.effectiveStatus()
+    if E.status == "READY" and (not E.registered or E.api() ~= E.registered) then return "FAILED" end
+    return E.status
+end
+
 function E.init()
     E.src, E.error, E.currencies, E.insureReady = nil, nil, {}, false
-    if MinidoracatEconomy == nil then E.status = "ABSENT" return end
+    E.registered = nil
+    if MinidoracatEconomy == nil then
+        local ok, missing = pcall(absent)
+        if ok and missing then E.status = "ABSENT" return end
+        return failed("not_ready")
+    end
     local api = E.api()
     if api == nil then
         E.status = "UNSUPPORTED"
-        MSH.log("Economy found without entitlement API rev 2 (subscriptions, rentals, setPlan): paid slots disabled.")
+        MSH.log("Economy requires loginNameOnly and entitlement API rev 2 (subscriptions, rentals, setPlan): paid slots paused.")
         return
     end
+    if type(MinidoracatEconomy.CURRENCIES) ~= "table" then return failed("no_currencies") end
     local currencies = {}
-    for id in pairs(MinidoracatEconomy.CURRENCIES or {}) do
+    for id in pairs(MinidoracatEconomy.CURRENCIES) do
         if type(id) == "string" then currencies[#currencies + 1] = id end
     end
     MSH.sortSafe(currencies, function(a, b) return a < b end)
@@ -191,13 +216,13 @@ function E.init()
         local okC, e = pcall(src.onEntitlementChanged, E.listener)
         if not okC then return failed(e) end
     end
-    E.src, E.status = src, "READY"
+    E.src, E.registered, E.status = src, api, "READY"
     MSH.log("Economy paid slots registered (" .. E.SOURCE .. "/tier1-" .. MSH.MAX_TIER .. ").")
 end
 
 -- pcall 包住並把非 table 的回覆正規化（VM-PS:241）
 function E.call(name, ...)
-    if E.src == nil or type(E.src[name]) ~= "function" then return { ok = false, error = "unavailable" } end
+    if E.effectiveStatus() ~= "READY" or type(E.src[name]) ~= "function" then return { ok = false, error = "unavailable" } end
     local ok, res = pcall(E.src[name], ...)
     if not ok or type(res) ~= "table" then return { ok = false, error = ok and "invalid_response" or "exception" } end
     return res
@@ -209,7 +234,7 @@ local function count(v) return MSH.isInt(v) and v >= 0 end
 
 -- 一個產品的 getEntitlement 回覆；只信 usable 是非負整數（VM-Econ:110-127）。失敗回 nil（每產品每分鐘最多一行 log）
 function E.readProduct(owner, product)
-    if E.status ~= "READY" or type(owner) ~= "string" then return nil end
+    if E.effectiveStatus() ~= "READY" or type(owner) ~= "string" then return nil end
     local res = E.call("getEntitlement", owner, product)
     if res.ok == true and type(res.entitlement) == "table" and count(res.entitlement.usable) then return res end
     local now = getTimestampMs()
@@ -225,9 +250,18 @@ function E.read(owner, t)
     return E.readProduct(owner, E.product(t))
 end
 
+local function decimal(v)
+    local hi = math.floor(v / 1e9)
+    local lo = v - hi * 1e9
+    if lo < 0 then hi, lo = hi - 1, lo + 1e9 elseif lo >= 1e9 then hi, lo = hi + 1, lo - 1e9 end
+    local low = tostring(math.floor(lo))
+    if hi <= 0 then return low end
+    return tostring(math.floor(hi)) .. string.rep("0", 9 - #low) .. low
+end
+
 -- 一次到期的識別：租約 id＋paidUntil（續租後再到期是新的一次）。paidUntil 用整數十進位字串，不走 tostring（13 位數會變科學記號）
 local function leaseKey(id, paidUntil)
-    if MSH.isFinite(paidUntil) and paidUntil >= 0 then return id .. "@" .. MSH.Registry.sidText(math.floor(paidUntil)) end
+    if MSH.isFinite(paidUntil) and paidUntil >= 0 then return id .. "@" .. decimal(math.floor(paidUntil)) end
     return id
 end
 
@@ -316,7 +350,7 @@ end
 
 -- detail 給屋主的購買資訊（idle.insure）；現在不能買回 nil。ins 是 E.insurance 的回覆
 function E.insureOffer(t, cfg, ins)
-    if not cfg.idleInsure or not E.insureReady or E.status ~= "READY" or not ins.ok then return nil end
+    if not cfg.idleInsure or not E.insureReady or E.effectiveStatus() ~= "READY" or not ins.ok then return nil end
     local plan = ins.plan
     if type(plan) ~= "table" or plan.rentalEnabled ~= true or not count(plan.rentalPrice) then return nil end
     return { product = E.insureProduct(t), tier = t, price = plan.rentalPrice, currency = plan.rentalCurrency,
@@ -328,6 +362,10 @@ end
 -- 可租的上限（Tier<N>BuySlots／RentSlots），上限是 0＝這種不賣。調低上限前已經買、租的照常可用與續租，只擋新的。
 -- 不看 health：設定出錯時不能連自動續租也擋掉。保險產品交給 Idle.canInsure。
 function E.validatePurchase(username, productId, kind, quantity, projected)
+    if E.effectiveStatus() ~= "READY" then return false, CODE.ECONOMY_UNAVAILABLE end
+    local p = type(projected) == "table" and projected or {}
+    local perm = count(p.permanent) and p.permanent or 0
+    local rent = count(p.rental) and p.rental or 0
     local it = E.insureTierOf(productId)
     if it ~= nil then
         if MSH.Idle == nil or type(username) ~= "string" then return false, CODE.INSURE_CLOSED end
@@ -337,11 +375,10 @@ function E.validatePurchase(username, productId, kind, quantity, projected)
     if t == nil or type(username) ~= "string" then return false, "TIER_DISABLED" end
     local cfg = MSH.Settings.get()
     local tc = cfg.tiers[t]
-    local p = type(projected) == "table" and projected or {}
-    local perm = count(p.permanent) and p.permanent or 0
-    local rent = count(p.rental) and p.rental or 0
     -- 續租還有效的租約時名額數不變：projection 的 usable 是付款前的（ECEntitlements.lua:850-858）
     if count(p.usable) and perm + rent <= p.usable then return true end
+    -- 私檔只影響 1 級新增名額的認列；有效租約按原額續租不依賴個人免費上限。
+    if t == 1 and MSH.Registry.privateUnreadable then return false, CODE.ECONOMY_UNAVAILABLE end
     local by = MSH.Claims.paidClaims(username, cfg)
     if perm + rent <= #(by[t] or {}) then return true end
     if not E.tierEnabled(cfg, t) then return false, CODE.TIER_DISABLED end
@@ -469,6 +506,7 @@ end
 -- 一位屋主；legacy 或已分到免費位的 lapsed 直接恢復（不需要付費名額）。
 -- 評估有付費屋的等級、觀察中的等級，以及 extra（通知點名的等級：沒有付費屋也要把結束的名額記下，之後不再算）
 function E.evaluate(owner, now, sends, extra)
+    if E.effectiveStatus() ~= "READY" then return end
     local cfg = MSH.Settings.get()
     local unknownFree = MSH.Registry.privateUnreadable
     local by, s = MSH.Claims.paidClaims(owner, cfg)
@@ -525,7 +563,7 @@ function E.sweep(now, all)
         E.locked(function(sends) E.restoreAll(sends) end)
         return
     end
-    if E.status ~= "READY" then return end
+    if E.effectiveStatus() ~= "READY" then return end
     local list = owners(all)
     E.locked(function(sends)
         for _, owner in ipairs(list) do E.evaluate(owner, now, sends) end
@@ -535,6 +573,7 @@ end
 -- Economy 在權益提交完成後通知（進入寬限、到期、租約移除也會）；在它的 commit 裡，不在這裡改紀錄。
 -- 保險帶當下的快照給 Idle（照通知的順序套用：退回上一期之後馬上被移除的租約，上一期的結束時間才不會漏掉）
 function E.onChanged(username, productId, snap)
+    if E.effectiveStatus() ~= "READY" then return end
     local it = E.insureTierOf(productId)
     if it ~= nil then
         if type(username) == "string" and MSH.Idle then MSH.Idle.noteInsurance(username, it, snap) end
@@ -566,7 +605,7 @@ function E.onChanged(username, productId, snap)
 end
 
 function E.tick(now)
-    if not E.dirty or E.status ~= "READY" then return end
+    if not E.dirty or E.effectiveStatus() ~= "READY" then return end
     local list = {}
     for owner, tiers in pairs(E.pending) do list[#list + 1] = { owner = owner, tiers = tiers } end
     local done = E.locked(function(sends)
@@ -589,7 +628,7 @@ end
 -- entitlements-api.md「調低 rentalLimit」）。IdleInsure 開著時保險方案照固定欄位開賣；關掉也不改回（已買的照用，新的由
 -- validatePurchase 擋）
 function E.syncSwitches()
-    if E.status ~= "READY" then return end
+    if E.effectiveStatus() ~= "READY" then return end
     local cfg = MSH.Settings.get()
     for t = 1, MSH.MAX_TIER do
         local tc = cfg.tiers[t]
@@ -702,7 +741,7 @@ function E.slots(ctx)
                 buyPrice = o.buyPrice, rentPrice = o.rentPrice }
         end
     end
-    return S.ok({ economy = E.status, blocked = blockedCode(ctx.player), tiers = tiers })
+    return S.ok({ economy = E.effectiveStatus(), blocked = blockedCode(ctx.player), tiers = tiers })
 end
 
 -- 付費頁只列 Economy 啟用中的幣別（使用者 2026-10-11）：停用的幣別付款會被拒（currency_disabled，Economy
@@ -722,8 +761,8 @@ function E.enabledCurrencies()
 end
 
 function E.adminPlans()
-    local out = { economy = E.status, currencies = E.currencies, tiers = {}, insureReady = false }
-    if E.status ~= "READY" then return S.ok(out) end
+    local out = { economy = E.effectiveStatus(), currencies = E.currencies, tiers = {}, insureReady = false }
+    if out.economy ~= "READY" then return S.ok(out) end
     out.currencies = E.enabledCurrencies()
     out.insureReady = E.insureReady == true
     local function view(res)
@@ -751,7 +790,7 @@ end
 -- product＝"insure"：保險方案只收每日價與幣別，開賣照 IdleInsure（syncSwitches），其餘欄位固定（E.insureFixed）
 function E.adminSetPlan(ctx)
     local a = ctx.args
-    if E.status ~= "READY" then return S.fail(CODE.ECONOMY_UNAVAILABLE) end
+    if E.effectiveStatus() ~= "READY" then return S.fail(CODE.ECONOMY_UNAVAILABLE) end
     local product, values = E.product(a.tier), E.planOf(a.values)
     -- 每人上限由本 MOD 判，方案的上限固定是天花板（付費頁不再給改；舊客戶端送來小的也拉回去）
     values.permanentLimit = math.max(MSH.isFinite(values.permanentLimit) and values.permanentLimit or 0, E.PERMANENT_CEIL)

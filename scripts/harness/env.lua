@@ -1230,7 +1230,7 @@ function T.economy(opts)
     T.econ = e
     local h = {}
     function h.registerProduct(spec)
-        if opts.failRegister then return { ok = false, error = "invalid_args", field = "instant" } end
+        if opts.failRegister == true or opts.failRegister == spec.id then return { ok = false, error = "invalid_args", field = "instant" } end
         e.products[spec.id] = spec
         if e.plans[spec.id] == nil then
             e.plans[spec.id] = { values = shallow(spec.defaults), revision = 1,
@@ -1280,7 +1280,7 @@ function T.economy(opts)
         v1 = {
             API_MAJOR = 1,
             API_REVISION = opts.revision or 4,
-            CAPABILITIES = opts.caps or { entitlements = true, subscriptions = true, rentals = true, setPlan = true, freeze = true },
+            CAPABILITIES = opts.caps or { loginNameOnly = true, entitlements = true, subscriptions = true, rentals = true, setPlan = true, freeze = true },
             registerSource = function(spec)
                 if opts.failSource then error("registerSource boom") end
                 e.source = spec

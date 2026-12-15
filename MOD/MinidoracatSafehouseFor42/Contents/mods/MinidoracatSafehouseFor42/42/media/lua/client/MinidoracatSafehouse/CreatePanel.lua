@@ -180,8 +180,8 @@ end
 function P.onSlots(m, res)
     if res.ok then
         m.slots, m.blocked = res, res.blocked
-    elseif res.code == CODE.DEDICATED_ONLY or res.code == CODE.IDENTITY_UNVERIFIED then
-        m.blocked = res.code   -- 這兩個擋住所有指令；其他失敗（沒回覆）只是沒有名額資料
+    elseif res.code == CODE.DEDICATED_ONLY or res.code == CODE.IDENTITY_UNVERIFIED or res.code == CODE.PERM_DENIED then
+        m.blocked = res.code   -- 不能建立；其他失敗（沒回覆）只是沒有名額資料
     end
     changed(m)
 end

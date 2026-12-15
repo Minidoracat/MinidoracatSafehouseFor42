@@ -15,6 +15,7 @@
 --   `imp<TAB>代號<TAB>claimId<TAB>x,y,w,h<TAB>原生建立時間<TAB>屋主<TAB>成員(逗號分隔)<TAB>標題`：接管一間寫一行，
 --     先寫檔、成功才改原生與 registry（write-then-update）；
 --   `skip<TAB>代號<TAB>原因<TAB>x,y,w,h<TAB>屋主<TAB>標題`：留在原版的，給管理員查是哪幾間。
+--   舊 IDENTITY 略過行末欄為建立時間；只重試同批、同範圍、同屋主、同建立時間的那一間。
 --   代號＝接管當下的「毫秒時間-nextClaimId」，只標示是哪一次接管寫的行。
 -- 當機自動修復（每次開服、接管之前）：
 --   - 兩邊都沒存：registry 全新、原生還是原本的屋主 → 照觸發條件重新接管（舊行的 claimId 對不到任何標記原生，等於忽略）。
@@ -44,7 +45,7 @@ MSH.Migration = M
 local LC = MSH.LIFECYCLE
 
 M.BSH_MOD_ID = "BetterSafehouse"   -- Workshop 3634569678 的 42.19/mod.info:2（docs/research/better-safehouse-3634569678-analysis.md:18）
-M.SKIP_REASONS = { "BAD_RECT", "BAD_OWNER", "DUPLICATE_RECT", "DUPLICATE_ID", "OVER_CAP" }
+M.SKIP_REASONS = { "BAD_RECT", "BAD_OWNER", "IDENTITY", "DUPLICATE_RECT", "DUPLICATE_ID", "OVER_CAP" }
 -- 接管最多用掉的容量比例，其餘留給之後玩家正常建立與分享（從不擋玩家）：
 --   registry 一半：另一半要放 1,024 筆 tombstone（用滿硬上限 8 塊的一筆約 270 bytes，約 280 KB，§4.2）＋之後的新屋與分享；
 --     一般舊屋一間約 400 bytes，256 間約 100 KiB，正常伺服器碰不到這條。
@@ -214,7 +215,7 @@ local function candidates(idx)
 end
 
 local function skipLine(gen, reason, e)
-    local title = e.house:getTitle()   -- SafeHouse.java:727-729
+    local title = reason == "IDENTITY" and createdText(e.house) or e.house:getTitle()   -- SafeHouse.java:727-729
     return table.concat({ "skip", gen, reason, MSH.Native.rectKey(e.rect), field(e.owner), field(title or "") }, "\t")
 end
 
@@ -244,14 +245,19 @@ local function adoptOne(c, gen, now, budget)
 end
 
 -- 一輪接管；寫檔失敗或中途丟錯的留在原版，狀態維持 waiting（IMPORT_FAILED），下次開服只會再看到還是 foreign 的那幾間
-local function adopt(st, now)
+local function adopt(st, now, retry)
     local R, N = MSH.Registry, MSH.Native
     local gen = tostring(math.floor(now)) .. "-" .. tostring(R.md.nextClaimId)
     local list = candidates(N.index())
     local skipped, failed, skipLines, houses = {}, 0, {}, {}
     local eligible = {}
     for _, c in ipairs(list) do
-        if c.problem == nil then
+        if retry then
+            local e = c.e
+            if not c.problem and retry[N.rectKey(e.rect) .. "\t" .. e.owner] == createdText(e.house) then
+                eligible[#eligible + 1] = c
+            end
+        elseif c.problem == nil then
             eligible[#eligible + 1] = c
         else
             skipped[c.problem] = (skipped[c.problem] or 0) + 1
@@ -280,6 +286,7 @@ local function adopt(st, now)
                 failed = failed + 1
             else
                 full = true
+                if retry then break end
                 skipped.OVER_CAP = (skipped.OVER_CAP or 0) + 1
                 skipLines[#skipLines + 1] = skipLine(gen, "OVER_CAP", c.e)
             end
@@ -288,6 +295,15 @@ local function adopt(st, now)
     end)
     for _, h in ipairs(houses) do N.broadcast(h) end   -- 放鎖後才送（開服首輪 netUp 前不送，登入時整份清單會帶到）
     if not (type(res) == "table" and res.ok) then failed = failed + 1 end
+    if retry then
+        if done > 0 then
+            st.adopted = (st.adopted or 0) + done
+            st.skipped.IDENTITY = math.max(0, st.skipped.IDENTITY - done)
+            if st.skipped.IDENTITY == 0 then st.identityGen = nil end
+            MSH.Audit.write("MIGRATION_ADOPTED", { detail = "confirmed=" .. done })
+        end
+        return
+    end
     if #skipLines > 0 and not appendLines(skipLines) then
         -- 只有清單未存妥時，這一輪的接管已結束。不可因補清單接管後來才出現的屋。
         if failed == 0 then st.skipOnly = { gen = gen, counts = skipped } end
@@ -322,9 +338,11 @@ local function finishSkips(st, idx, lines)
         end
     end
     if not found then
+        -- 未發版的 IDENTITY 批次也可能只有計數，與超額混在一起時不能猜歸屬。
+        local eligibleReason = pending.counts.IDENTITY and not pending.counts.OVER_CAP and "IDENTITY" or "OVER_CAP"
         for _, c in ipairs(candidates(idx)) do
             if c.created > 0 and c.created < st.at then
-                local reason = c.problem or "OVER_CAP"
+                local reason = c.problem or eligibleReason
                 batch[#batch + 1] = skipLine(pending.gen, reason, c.e)
                 counts[reason] = (counts[reason] or 0) + 1
             end
@@ -362,7 +380,7 @@ function M.startup(now)
     local fix = MSH.Srv.withLock(function()
         return { restored = restore(idx, imports, now), reattached = reattach(idx) }
     end)
-    if type(fix) ~= "table" or fix.restored == nil then fix = { restored = 0, reattached = 0 } end
+    if type(fix) ~= "table" or fix.restored == nil then return R.blockRecovery(M.manifestPath()) end
     M.lastCheck = { restored = fix.restored, reattached = fix.reattached, at = now }
     if fix.restored + fix.reattached > 0 then
         MSH.Audit.write("MIGRATION_REPAIRED", { detail = "restored=" .. fix.restored .. " reattached=" .. fix.reattached })
@@ -386,7 +404,16 @@ function M.startup(now)
         st = { state = "waiting", adopted = fix.restored }
         md.migration = st
     end
-    if st.state ~= "waiting" then return end
+    local retry
+    if st.state == "done" and st.identityGen and st.skipped and (st.skipped.IDENTITY or 0) > 0 then
+        retry = {}
+        for _, line in ipairs(lines) do
+            local f = split(line)
+            if f[1] == "skip" and f[2] == st.identityGen and f[3] == "IDENTITY" and tonumber(f[6]) and tonumber(f[6]) > 0 then
+                retry[f[4] .. "\t" .. f[5]] = f[6]
+            end
+        end
+    elseif st.state ~= "waiting" then return end
     if st.skipOnly then return finishSkips(st, idx, lines) end
     local reason = nil
     if MSH.Health.blocked() then
@@ -395,11 +422,12 @@ function M.startup(now)
         reason = "BSH_ACTIVE"
     end
     if reason ~= nil then
+        if retry then return end
         st.reason = reason
         MSH.Audit.write("MIGRATION_WAITING", { code = reason })
         return
     end
-    adopt(st, now)
+    adopt(st, now, retry)
 end
 
 -- 給管理員面板（§10.6）：狀態、等待原因、接管與略過筆數、這次開服的當機修復筆數；不含名字與座標

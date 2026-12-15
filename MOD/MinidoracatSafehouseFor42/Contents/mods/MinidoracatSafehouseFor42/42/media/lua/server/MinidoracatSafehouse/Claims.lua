@@ -271,7 +271,7 @@ function C.checkOccupancy(v)
     local list = getOnlinePlayers()
     for i = 0, list:size() - 1 do
         local p = list:get(i)
-        if p ~= v.player and not v.roster[p:getUsername()] and Rect.listContains(v.rects, p:getX(), p:getY()) then
+        if p ~= v.player and not v.roster[MSH.Identity.principal(p)] and Rect.listContains(v.rects, p:getX(), p:getY()) then
             return CODE.OCCUPIED
         end
     end
@@ -483,31 +483,12 @@ function C.create(ctx)
     local v = C.newCheck(ctx, MSH.Settings.get(), a.rects, a.deedType, a.title)
     local code, detail = C.validate(v)
     if code then return S.fail(code, detail) end
-    local bound, why = MSH.Identity.bindForClaim(ctx.player, ctx.now)
-    if not bound then return S.fail(CODE.BIND_REFUSED, { reason = why }) end
     return C.commitCreate(ctx, v)
 end
 
 -- ===== 屋主操作 =====
 
--- 對既有 claim 的 mutation 在 ACL 通過後綁定 actor（Steam 模式；§4.2「建立安全屋時」的同一組安全條件）。
--- 原因：沒綁定的名字（MANAGE 成員、遷移來的 legacy 屋主）原本能對既有安全屋做 mutation，之後同名冒用也通過。
--- 只在 mutation 綁：查詢、calibrate、admin 指令照 VehicleManager 回名字（§4.2），所以看指令的 kind。
--- 共用位置：C.owned（release、rename、redraw）與 Sharing 的 ACL（share、shareEdit、unshareMany、陣營三個、leave）都呼叫這裡。
--- 回傳 nil（通過或不需要）或 IDENTITY_UNVERIFIED, 原因
-function C.bindActor(ctx)
-    local spec = S.commands[ctx.command]
-    if spec == nil or spec.kind ~= "mutation" then return nil end
-    local ok, why = MSH.Identity.bindForClaim(ctx.player, ctx.now)
-    if ok then return nil end
-    -- RENAME_EVIDENCE 由 bindForClaim 自己寫過 audit
-    if why ~= "RENAME_EVIDENCE" then
-        MSH.Audit.write("BIND_REFUSED", { actor = ctx.who, claimId = ctx.args.claimId, code = why, detail = ctx.command })
-    end
-    return CODE.IDENTITY_UNVERIFIED, why
-end
-
--- 找到 actor 自己的紀錄；allowed＝可接受的 lifecycle 集合（nil 不檢查）。mutation 通過後綁定 actor（C.bindActor）
+-- 找到 actor 自己的紀錄；allowed＝可接受的 lifecycle 集合（nil 不檢查）。
 function C.owned(ctx, allowed)
     local a = ctx.args
     local rec = R.get(a.claimId)
@@ -515,8 +496,6 @@ function C.owned(ctx, allowed)
     if rec.owner ~= ctx.who then return nil, CODE.NOT_OWNER end
     if allowed and not allowed[rec.lifecycle] then return nil, CODE.WRONG_LIFECYCLE end
     if a.expectedRevision ~= nil and a.expectedRevision ~= rec.revision then return nil, CODE.STALE_REVISION end
-    local bad = C.bindActor(ctx)
-    if bad then return nil, bad end
     return rec
 end
 
@@ -679,7 +658,7 @@ function C.rename(ctx)
     return S.ok({ claimId = rec.claimId, revision = rec.revision, title = title })
 end
 
--- 預檢：同一套檢查、不寫任何東西（不綁定、不扣地契）；claimId＝預檢該屋的重新框選
+-- 預檢：同一套檢查、不寫任何東西（不扣地契）；claimId＝預檢該屋的重新框選
 function C.preview(ctx)
     local a = ctx.args
     local cfg = MSH.Settings.get()
@@ -808,7 +787,7 @@ function C.detail(ctx)
         limits = { maxShares = cfg.maxShares, allowFactionShare = cfg.allowFactionShare },
         economy = MSH.Economy and MSH.Economy.claimInfo and MSH.Economy.claimInfo(rec) or nil,
         -- 閒置收回的倒數與保險（Idle.view；屋主另帶 insure 購買資訊）
-        idle = MSH.Idle and MSH.Idle.view(rec, ctx.who, ctx.now) or nil,
+        idle = MSH.Idle and MSH.Idle.view(rec, owner and ctx.who or nil, ctx.now) or nil,
         -- 只給自己看的重生點狀態（Respawn.view：總開關、點在不在這間）
         respawn = MSH.Respawn and MSH.Respawn.view(rec, ctx.who) or nil,
         actions = {

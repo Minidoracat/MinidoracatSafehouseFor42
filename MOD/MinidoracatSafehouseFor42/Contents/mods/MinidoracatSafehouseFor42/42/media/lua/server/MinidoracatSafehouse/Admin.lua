@@ -124,8 +124,8 @@ S.define("adminSetOptions", { kind = "mutation", admin = true, whenBlocked = tru
     end })
 
 -- ===== 玩家清單 =====
--- 名單＝bindings ∪ 佔位中 claim 的屋主 ∪ overrides；entry = { name, lower }。
--- R.namesVersion（綁定／上限寫入）或 registry generation（claim 變動）有變才重算；
+-- 名單＝knownNames ∪ 佔位中 claim 的屋主 ∪ overrides；entry = { name, lower }。
+-- R.namesVersion（名冊／上限寫入）或 registry generation（claim 變動）有變才重算；
 -- 第一次（或大量新增）用 sortSafe 排一次，之後新名字二分插入，消失的名字原地刪除（保持順序）。
 -- owned[name]＝該玩家佔位中的屋（不含 tombstone 與 malformed，照 claimId 小到大），給玩家頁〔查看〕〔代為放棄…〕；
 --   全服受 MAX_CLAIMS 限制，一頁 50 列的回覆不會因此變大太多。
@@ -152,7 +152,7 @@ function A.refreshNames()
     local ver, gen = R.namesVersion or 0, R.md.generation
     if ix.version == ver and ix.generation == gen and ix.owned ~= nil then return ix end
     local want, used, owned = {}, {}, {}
-    for name in pairs(R.bindings) do want[name] = true end
+    for name in pairs(R.knownNames) do want[name] = true end
     for name in pairs(R.overrides) do want[name] = true end
     -- 直接走 claims（R.list 會排序；這裡只計數）
     for id, rec in pairs(R.md.claims) do

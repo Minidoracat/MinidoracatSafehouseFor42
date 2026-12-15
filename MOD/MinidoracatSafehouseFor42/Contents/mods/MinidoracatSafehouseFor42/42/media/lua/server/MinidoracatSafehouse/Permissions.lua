@@ -401,9 +401,12 @@ end
 
 -- 放在 tick：不在任何呼叫端的鎖或原版處理途中送網路（契約：網路送出延後）
 function P.flush()
-    local list = {}
-    for player, args in pairs(P.outbox) do list[#list + 1] = { player = player, args = args } end
-    if #list == 0 then return end
+    local list
+    for player, args in pairs(P.outbox) do
+        if not list then list = {} end
+        if MSH.Identity.principal(player) then list[#list + 1] = { player = player, args = args } end
+    end
+    if not list then return end
     P.outbox = {}
     for _, e in ipairs(list) do
         local ok, err = pcall(sendServerCommand, e.player, MSH.MODULE, "denied", e.args)   -- LuaManager.java:8898-8902

@@ -74,10 +74,7 @@ function A.alertAdmins(code, detail)
     if list == nil then return end
     for i = 0, list:size() - 1 do
         local p = list:get(i)
-        local ok, admin = pcall(function()
-            return p:getRole():hasCapability(Capability.CanSetupSafehouses)
-        end)
-        if ok and admin then
+        if MSH.Srv.isAdmin(p) then
             sendServerCommand(p, MSH.MODULE, "alert", { code = code, detail = detail })
         end
     end

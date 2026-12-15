@@ -23,7 +23,7 @@ description=[olist]
 description=[*] Craft a safehouse deed (the server may also sell deeds in the shop, let them drop as loot or allow free claims)
 description=[*] Right-click the deed, or open Safehouse Manager from the family toolbar, and choose to create a safehouse
 description=[*] Drag with the mouse or walk to two corners to mark the area, then confirm while standing inside it
-description=[*] Share the safehouse with friends or your faction from the manager window
+description=[*] In the manager window, share with a friend using their exact server login name, or share with your faction
 description=[/olist]
 description=
 description=[h2]✨ Features[/h2]
@@ -44,6 +44,7 @@ description=📖 [b]Deeds, claiming, sharing, paid slots and server settings:[/b
 description=
 description=[h2]🔗 More Minidoracat mods[/h2]
 description=All my mods are in the [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat Mods for B42 collection[/url] — pick what you need.
+description=Author's server: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]Minidoracat B42 PVE Server mod collection[/url] (hosted in Taiwan, pure PVE).
 description=
 description=[h2]💬 Feedback & community[/h2]
 description=[list]

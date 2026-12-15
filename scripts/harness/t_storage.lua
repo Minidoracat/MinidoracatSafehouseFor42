@@ -304,6 +304,18 @@ return function(T)
     alice:getInventory().keys[55] = item("Key", 0.1)
     check(begin(alice, 105, 103, gold).ok, "掛鎖、身上有鑰匙：可以拿（原版打得開的就能拿）")
 
+    T.section("遠距拿取：同名重連不能接續另一次登入的拿取")
+    local silver = crate:AddItem(item("Silver", 0.1))
+    alice.x, alice.y = 101.5, 101.5
+    check(begin(alice, 103, 103, { silver }).ok, "屋主開始拿取")
+    T.advance(1000)
+    T.disconnect(alice)
+    local again = carrier(T.player({ name = "alice", sid = alice.sid, x = alice.x, y = alice.y }), 50)
+    check(code(take(again)) == "TAKE_STOPPED" and holds(crate, silver), "同名新連線不能拿走上次的東西")
+    check(begin(again, 103, 103, { silver }).ok, "新連線重新開始")
+    T.advance(1000)
+    check(take(again).got == 1 and holds(again:getInventory(), silver), "核准的連線能依原權限拿取")
+
     -- ===== 客戶端掃描 =====
     T.section("物品搜尋：掃描容器、背包往裡一層、地上、車、人形模特兒；沒載入與沒開過另外數")
     resetWorld(0, 1)

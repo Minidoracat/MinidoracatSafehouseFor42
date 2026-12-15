@@ -319,7 +319,7 @@ function S.isAdmin(player)
     local ok, yes = pcall(function()
         return player:getRole():hasCapability(Capability.CanSetupSafehouses)
     end)
-    return ok and yes == true
+    return ok and yes == true and MSH.Identity.principal(player) ~= nil
 end
 
 function S.reply(player, command, requestId, result)
@@ -334,6 +334,8 @@ local function unverified(player, command, requestId, now)
     if rateLimited("?" .. name, now) then return end
     local key = (type(command) == "string" and S.commands[command] ~= nil) and command or "UNKNOWN_COMMAND"
     MSH.Audit.deny(name, key, CODE.IDENTITY_UNVERIFIED)
+    -- 無 requestId 的校正不能吃掉第一則可顯示的拒絕訊息。
+    if command == "calibrate" and not requestId then return end
     local last = S.unverified[name]
     if last ~= nil and now - last < 60000 then return end
     S.unverified[name] = now

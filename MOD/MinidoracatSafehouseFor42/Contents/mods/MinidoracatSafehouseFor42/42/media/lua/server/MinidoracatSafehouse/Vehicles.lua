@@ -28,6 +28,14 @@ function G.check(p, now)
     local name = p:getUsername()
     local last = G.sentAt[name]
     if house == nil or (last ~= nil and now - last < G.GAP_MS) then return end
+    -- 唯讀修復期間不能補原生成員。僅為已驗明的受管屋成員保留其既有通行權。
+    local id = MSH.claimIdOf(house:getOwner())
+    local rec = id and MSH.Registry.get(id)
+    if rec and MSH.GUARDED[rec.lifecycle] and not rec.malformed and MSH.Identity.principal(p) == name
+        and MSH.Native.pieceOf(rec, { house = house, rect = MSH.Native.rectOf(house) }) then
+        local _, members = MSH.Native.desiredPlayers(rec)
+        if members[name] then return end
+    end
     G.sentAt[name] = now
     MSH.Native.revoke(house, name)
     MSH.Audit.throttled("VEHICLE|" .. MSH.logSafe(name), G.LOG_MS, "VEHICLE_TRESPASS",

@@ -20,7 +20,7 @@
 [*] 制作安全屋地契（服务器也可能开放商店购买、地契掉落或免费建立）
 [*] 右键点击地契，或从家族工具栏打开「安全屋管理」，选择建立安全屋
 [*] 拖动鼠标或走到两个角落框出范围，站在范围里确认
-[*] 在管理窗口把安全屋分享给朋友或阵营
+[*] 在管理窗口用好友的完整登录名分享安全屋，也能分享给阵营
 [/olist]
 
 [h2]✨ 主要功能[/h2]
@@ -41,6 +41,7 @@
 
 [h2]🔗 Minidoracat 全系列[/h2]
 其他作品都在[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat 全系列收藏[/url]，按需自选订阅。
+作者的服务器：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]Minidoracat B42 PVE 服务器 MOD 合集[/url]（台湾主机、纯 PVE）。
 
 [h2]💬 反馈与交流[/h2]
 [list]

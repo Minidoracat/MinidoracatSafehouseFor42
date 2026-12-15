@@ -53,9 +53,18 @@ return function(T)
         local id = seed("amy", rect(200, 200, 6, 6)).claimId
         T.files[R.privatePath() .. ".state.txt"] = { lines = { "1\tover\tbob\t3" } }
         boot({ keepFiles = true, keepGmd = true, keepHouses = true, sandbox = { LapseKeepDays = 0 } })
+        local unchanged = { permanent = 0, rental = 1, usable = 1 }
+        check(validate("amy", "tier1", "rental", unchanged) and validate("amy", "tier2", "rental", unchanged),
+            "Economy 正常、私檔未確認：既有兩級原額續租不受影響")
+        local allow, reason = validate("amy", "tier1", "rental", { permanent = 0, rental = 2, usable = 1 })
+        check(not allow and reason == "ECONOMY_UNAVAILABLE", "不依私檔猜測可新增的付費間數")
+        local second = seed("amy", rect(300, 300, 6, 6), 2)
+        second.lifecycle, second.lapsedAt = "lapsed", T.now
+        T.econSet("amy", 2, 0, { lease("L2", 1, "active", nil, T.now + DAY) })
         T.econSet("amy", 1, 0, { lease("L1", 1, "expired", nil, 123) })
         T.tick(1)
         minute()
+        check(R.get(second.claimId) and second.lifecycle == "active", "私檔故障不阻止 2 級有效租約恢復保護")
         check(E.status == "READY" and R.privateUnreadable and R.get(id) and R.get(id).lifecycle == "active" and not R.tomb(id)
             and next((E.spentOf("amy", 1))) == nil, "待確認批次下到期：兩間免費屋仍受保護、不消耗到期事件")
     end
@@ -63,17 +72,53 @@ return function(T)
     T.section("偵測：ABSENT／舊版／缺能力／註冊失敗／READY")
     boot({ econ = false })
     check(E.status == "ABSENT", "沒裝 Economy → ABSENT")
+    boot({ econ = false, mods = { "MinidoracatSafehouseFor42", "\\MinidoracatEconomyFor42" } })
+    check(E.status == "FAILED", "Economy 已啟用卻沒有全域：不是 ABSENT")
+    local active = getActivatedMods
+    getActivatedMods = function() error("not ready") end
+    boot({ econ = false })
+    getActivatedMods = active
+    check(E.status == "FAILED", "清單暫時不可讀：不猜成 ABSENT")
+    boot({ econ = { caps = { entitlements = true, subscriptions = true, rentals = true, setPlan = true } } })
+    check(E.status == "UNSUPPORTED" and not T.econ.products.tier1, "舊身分契約：不註冊產品")
+    boot({ econ = { failRegister = "tier2" } })
+    local partial, why = validate("amy", "tier1", "rental", { usable = 1, rental = 1 })
+    check(E.status == "FAILED" and not partial and why == "ECONOMY_UNAVAILABLE", "部分註冊失敗：前一級回呼也不續扣")
+    boot()
+    local old = MinidoracatEconomy.v1
+    local held = seed("amy", rect(400, 400, 6, 6), 2)
+    held.lifecycle, held.lapsedAt = "lapsed", T.now - 8 * DAY
+    old.CAPABILITIES.loginNameOnly = false
+    minute()
+    check(R.get(held.claimId) and held.lifecycle == "lapsed" and not R.tomb(held.claimId), "熱故障：已屆保留期限不釋出也不恢復")
+    check(not validate("amy", "tier1", "rental", { usable = 1, rental = 1 }) and not E.read("amy", 1),
+        "啟動後喪失登入名能力：舊回呼不扣款、不用過期來源")
+    local manager = T.player({ name = "manager", admin = true })
+    check(T.cmd(manager, "slots").economy == "FAILED" and T.cmd(manager, "adminPlans").economy == "FAILED",
+        "玩家名額與管理員方案不回報過期 READY")
+    old.CAPABILITIES.loginNameOnly = true
+    local replacement = {}
+    for k, v in pairs(old) do replacement[k] = v end
+    MinidoracatEconomy.v1 = replacement
+    T.econSet("amy", 2, 0, { lease("L2", 1, "active", nil, T.now + DAY) })
+    minute()
+    check(T.cmd(manager, "slots").economy == "FAILED" and T.cmd(manager, "adminPlans").economy == "FAILED"
+        and not validate("amy", "tier1", "rental", { usable = 1, rental = 1 })
+        and R.get(held.claimId) and held.lifecycle == "lapsed", "相同能力的新 API 未註冊：停用續扣、不恢復也不釋出")
+    MinidoracatEconomy.v1 = old
+    minute()
+    check(T.cmd(manager, "slots").economy == "READY" and held.lifecycle == "active", "原 API 恢復後重新回報可用並恢復保護")
     boot({ econ = { revision = 1 } })
     check(E.status == "UNSUPPORTED", "API_REVISION < 2 → UNSUPPORTED")
-    boot({ econ = { caps = { entitlements = true, subscriptions = false, rentals = true, setPlan = true } } })
+    boot({ econ = { caps = { loginNameOnly = true, entitlements = true, subscriptions = false, rentals = true, setPlan = true } } })
     check(E.status == "UNSUPPORTED", "缺 subscriptions 能力 → UNSUPPORTED")
-    boot({ econ = { caps = { entitlements = true, subscriptions = true, rentals = true } } })
+    boot({ econ = { caps = { loginNameOnly = true, entitlements = true, subscriptions = true, rentals = true } } })
     check(E.status == "UNSUPPORTED", "缺 setPlan 能力 → UNSUPPORTED")
     boot({ econ = { failSource = true } })
     check(E.status == "FAILED" and E.src == nil, "registerSource 丟錯 → FAILED")
     boot({ econ = { failRegister = true } })
     check(E.status == "FAILED" and E.src == nil, "registerProduct 回 ok=false → FAILED")
-    boot({ econ = { revision = 3, caps = { entitlements = true, subscriptions = true, rentals = true, setPlan = true } } })
+    boot({ econ = { revision = 3, caps = { loginNameOnly = true, entitlements = true, subscriptions = true, rentals = true, setPlan = true } } })
     check(E.status == "READY" and T.econ.products.tier1.freezeWhenAbsent == nil, "rev 3 沒有 freeze：READY、不帶 freezeWhenAbsent")
     boot()
     check(E.status == "READY", "rev 4 全部能力 → READY")
@@ -407,6 +452,13 @@ return function(T)
     sl = T.cmd(bob, "slots", {})
     check(sl.ok and sl.economy == "FAILED" and sl.tiers[1].usable == 0 and sl.tiers[1].buyPrice == nil,
         "不是 READY：slots 照列等級但 usable＝0、沒有價格")
+    for _, config in ipairs({ { econ = { revision = 1 } },
+        { econ = false, mods = { "MinidoracatSafehouseFor42", "MinidoracatEconomyFor42" } } }) do
+        config.keepGmd, config.keepFiles, config.keepHouses = true, true, true
+        boot(config)
+        minute()
+        check(R.get(bobId) and R.get(bobId).lifecycle == "lapsed" and not R.tomb(bobId), "混版或未就緒：期滿不恢復也不釋出")
+    end
 
     T.section("adminPlans／adminSetPlan")
     boot()

@@ -20,7 +20,7 @@ A safehouse system for multiplayer servers: use a deed to claim the area you cho
 [*] Craft a safehouse deed (the server may also sell deeds in the shop, let them drop as loot or allow free claims)
 [*] Right-click the deed, or open Safehouse Manager from the family toolbar, and choose to create a safehouse
 [*] Drag with the mouse or walk to two corners to mark the area, then confirm while standing inside it
-[*] Share the safehouse with friends or your faction from the manager window
+[*] In the manager window, share with a friend using their exact server login name, or share with your faction
 [/olist]
 
 [h2]✨ Features[/h2]
@@ -41,6 +41,7 @@ A safehouse system for multiplayer servers: use a deed to claim the area you cho
 
 [h2]🔗 More Minidoracat mods[/h2]
 All my mods are in the [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat Mods for B42 collection[/url] — pick what you need.
+Author's server: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]Minidoracat B42 PVE Server mod collection[/url] (hosted in Taiwan, pure PVE).
 
 [h2]💬 Feedback & community[/h2]
 [list]

@@ -81,8 +81,8 @@ return function(T)
         check(T.cmd(guest, "adminSetOverride", { targetUsername = "bob", n = 5 }).code == "NOT_ADMIN" and not T.files[private],
             "沒有權限不能觸發首寫")
         check(T.cmd(boss, "adminSetOverride", { targetUsername = "bob", n = 5 }).ok and R.setSpawn("amy", nil)
-            and R.setBinding("bob", 76561198000000032, "LOGIN", T.now) and R.fileSpawns().amy == false,
-            "管理員個別上限、刪點和新綁定按序提交")
+            and R.remember("bob") and R.fileSpawns().amy == false,
+            "管理員個別上限、刪點和新名冊按序提交")
         check(T.cmd(boss, "adminZones", {}).file.path == root .. dir .. "zones.json", "區域視窗收到新根路徑")
         E.keepRoads({ 102, 100, "blends_street_01_96" })
         local rec = R.newRecord({ claimId = R.allocId(), owner = "dave", source = "deed", createdAt = T.now,
@@ -101,9 +101,9 @@ return function(T)
             M = T.boot({ keepFiles = true })
             R, E = M.Registry, M.Exclusions
             E.keepRoads({ 101, 100, "blends_street_01_96" })
-            check(R.override("amy") == 3 and R.override("bob") == 5 and R.binding("amy").sid == 76561198000000016
-                and R.binding("bob") and not R.spawn("amy") and R.spawnKnown("amy") and R.spawnKnown("bob")
-                and not R.md.bindings and not R.md.spawns and not R.md.overrides, "重播個別上限、綁定、刪除行，不進公開資料 #" .. i)
+            check(R.override("amy") == 3 and R.override("bob") == 5 and R.knownNames.amy
+                and R.knownNames.bob and not R.spawn("amy") and R.spawnKnown("amy") and R.spawnKnown("bob")
+                and not R.md.knownNames and not R.md.spawns and not R.md.overrides, "重播個別上限、舊名、新名、刪除行，不進公開資料 #" .. i)
             check(E.roadRecs[100][100] == false and E.roadRecs[101][100] == "blends_street_01_80"
                 and E.roadRecs[102][100] == "blends_street_01_96" and #T.files[roads].lines == 4, "道路首筆優先 #" .. i)
             check(R.get(7) and not R.get(42) and R.md.nextClaimId > 42 and M.Journal.status().unconfirmed == 1, "重播待確認、不復活 X #" .. i)
@@ -216,10 +216,10 @@ return function(T)
                 beforeStart = function() if n == 1 then T.files[private] = file(added[1], added[2]) end end })
             local res, b = T.cmd(amy, "adminOptions"), blockers(M)
             check(M.Registry.privateUnreadable and b.BothRoots and conflictLogged(private)
-                and res ~= nil and res.code == "IDENTITY_UNVERIFIED" and not M.Registry.setOverride("amy", 9)
+                and res ~= nil and res.ok and not M.Registry.knownNames.amy and not M.Registry.knownNames.cid and not M.Registry.setOverride("amy", 9)
                 and table.concat(T.files[private].lines, "\n") == table.concat(added, "\n") and not T.files[private .. ".state.txt"]
                 and table.concat(old[private].lines, "\n") == oldPrivate,
-                "Steam 雙根：身分不核對就拒絕、不寫、兩份都不動 #" .. n)
+                "Steam 雙根：管理員可查狀態、名冊不生效、不寫、兩份都不動 #" .. n)
         end
         local merged = T.deepcopy(old[private].lines)
         for _, line in ipairs(added) do merged[#merged + 1] = line end
@@ -227,9 +227,9 @@ return function(T)
         for n = 1, 2 do
             M = T.boot({ steam = true, keepFiles = true, keepGmd = true })
             local res = T.cmd(amy, "adminOptions")
-            check(not M.Registry.privateUnreadable and res ~= nil and res.ok and M.Registry.binding("cid") ~= nil
-                and M.Registry.binding("amy") ~= nil and M.Registry.override("amy") == (n == 1 and 6 or 8)
-                and (n > 1 or M.Registry.setOverride("amy", 8)), "接成一份後：兩邊的綁定都在、後寫的覆寫為準、照常寫入 #" .. n)
+            check(not M.Registry.privateUnreadable and res ~= nil and res.ok and M.Registry.knownNames.cid
+                and M.Registry.knownNames.amy and M.Registry.override("amy") == (n == 1 and 6 or 8)
+                and (n > 1 or M.Registry.setOverride("amy", 8)), "接成一份後：兩邊的名冊都在、後寫的覆寫為準、照常寫入 #" .. n)
         end
         check(T.files[private .. ".state.txt"] ~= nil, "接成一份後的寫入有提交記號")
         T.section("未知來源、損毀、靜默失敗與中斷")
@@ -351,9 +351,9 @@ return function(T)
         seed()
         M = T.boot()
         inputFail = private
-        check(not M.Registry.setBinding("amy", 76561198000000032, "LOGIN", T.now), "首寫前暫時開不了私有檔")
+        check(not M.Registry.remember("beck"), "首寫前暫時開不了私有檔")
         inputFail = nil
-        check(M.Registry.setBinding("amy", 76561198000000032, "LOGIN", T.now), "可重新確認私有檔與綁定")
+        check(M.Registry.remember("beck"), "可重新確認私有檔與名冊")
         doneFail = private .. ".state.txt"
         check(not M.Registry.setOverride("amy", 5) and M.Registry.privateUnreadable, "提交標記寫敗即停用")
         M = T.boot({ keepFiles = true })

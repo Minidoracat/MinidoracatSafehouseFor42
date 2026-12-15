@@ -4,6 +4,7 @@
 # （key 裡是 ~，後面是那個呼叫的函式名）才加進來。
 # key 的個數後面有 v＝被呼叫的函式有 ...：--rebase-args 不會加這種行，只保留手寫的（確定呼叫的不是
 # 那個函式才寫，另加一行 # 註明是哪個 key 與查證依據）。
+# getActivatedMods() 回 Java 清單，list:get(i) 並非 SlotsWindow.get（42.23 LuaManager.java:7380）。
 2	client/MinidoracatSafehouse/AdminPanel.lua|boolField|3<5
 3	client/MinidoracatSafehouse/AdminPanel.lua|cell|4<5
 1	client/MinidoracatSafehouse/AdminPanel.lua|codeText|1<2
@@ -118,10 +119,10 @@
 2	server/MinidoracatSafehouse/Claims.lua|validate|1<2
 1	server/MinidoracatSafehouse/Economy.lua|evaluate|3<4
 7	server/MinidoracatSafehouse/Economy.lua|fail|1<2
+1	server/MinidoracatSafehouse/Economy.lua|get|1<2
 3	server/MinidoracatSafehouse/Economy.lua|hook|3<4
 1	server/MinidoracatSafehouse/Economy.lua|ok|0<1
 5	server/MinidoracatSafehouse/Exclusions.lua|get|1<2
-1	server/MinidoracatSafehouse/Exclusions.lua|hook|3<4
 2	server/MinidoracatSafehouse/Foreign.lua|fail|1<2
 1	server/MinidoracatSafehouse/Foreign.lua|hook|3<4
 1	server/MinidoracatSafehouse/Identity.lua|get|1<2
@@ -142,10 +143,10 @@
 1	server/MinidoracatSafehouse/Reconcile.lua|get|1<2
 2	server/MinidoracatSafehouse/Reconcile.lua|hook|3<4
 1	server/MinidoracatSafehouse/Reconcile.lua|shapeError|1<2
-9	server/MinidoracatSafehouse/Respawn.lua|fail|1<2
+7	server/MinidoracatSafehouse/Respawn.lua|fail|1<2
 3	server/MinidoracatSafehouse/Respawn.lua|listContains|3<4
 13	server/MinidoracatSafehouse/Server.lua|fail|1<2
-35	server/MinidoracatSafehouse/Sharing.lua|fail|1<2
+34	server/MinidoracatSafehouse/Sharing.lua|fail|1<2
 2	server/MinidoracatSafehouse/Sharing.lua|get|1<2
 1	server/MinidoracatSafehouse/Sharing.lua|hook|3<4
 3	server/MinidoracatSafehouse/Spawns.lua|get|1<2

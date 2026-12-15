@@ -33,6 +33,7 @@ local SCENARIOS = {
     "t_migration",
     "t_journal",
     "t_rc4files",
+    "t_login",
     "t_admin",
     "t_zones",
     "t_spawns",

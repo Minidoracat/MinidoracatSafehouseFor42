@@ -209,7 +209,7 @@ function St.take(ctx)
     local p, who = ctx.player, ctx.who
     local pend = St.pending[who]
     St.pending[who] = nil
-    if pend == nil or pend.claimId ~= ctx.args.claimId then return S.fail(CODE.TAKE_STOPPED) end
+    if pend == nil or pend.p ~= p or pend.claimId ~= ctx.args.claimId then return S.fail(CODE.TAKE_STOPPED) end
     local waited = ctx.now - pend.startAt
     if waited < pend.durMs * St.EARLY_RATIO - St.EARLY_MS or waited > pend.durMs + St.EXPIRE_MS or moved(p, pend) then
         return S.fail(CODE.TAKE_STOPPED)

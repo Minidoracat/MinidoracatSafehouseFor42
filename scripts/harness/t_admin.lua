@@ -109,8 +109,8 @@ return function(T)
     MSH = T.boot()
     local R = MSH.Registry
     boss = T.player({ name = "boss", admin = true })
-    for i = 1, 120 do R.setBinding(string.format("p%03d", i), 76561198000000000 + i * 16, "TEST", T.now) end
-    for _, n in ipairs({ "Bob", "alice", "Carol" }) do R.setBinding(n, 76561198000100000, "TEST", T.now) end
+    for i = 1, 120 do R.remember(string.format("p%03d", i)) end
+    for _, n in ipairs({ "Bob", "alice", "Carol" }) do R.remember(n) end
     R.setOverride("erin", 2)
     mk(MSH, { x = 100, y = 100, w = 5, h = 5 }, "Frank", { noNative = true })
     res = T.cmd(boss, "adminPlayers", {})
@@ -147,7 +147,7 @@ return function(T)
     local realSort = MSH.sortSafe
     local sorts = 0
     MSH.sortSafe = function(l, f) sorts = sorts + 1 return realSort(l, f) end
-    R.setBinding("bea", 76561198000200000, "TEST", T.now)
+    R.remember("bea")
     mk(MSH, { x = 200, y = 200, w = 5, h = 5 }, "Zed", { noNative = true })
     T.advance(600)
     res = T.cmd(boss, "adminPlayers", {})

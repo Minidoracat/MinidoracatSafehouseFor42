@@ -436,7 +436,7 @@ return function(T)
     check(Sh.cursor == 3 and hA.owner == "@MSH:" .. recA.claimId and not has(hA, "kate") and not has(hB, "kate"),
         "同一批：A 換回標記並撤銷 kate；B 照新索引找到自己的原生，也撤銷 kate")
 
-    T.section("身分：對既有安全屋的 mutation 才綁定（Steam 模式）")
+    T.section("原登入名：實際管理權與屋主權限不依 Steam 帳號")
     boot({ steam = true })
     local SID_A, SID_C, SID_X = 76561198000000001, 76561198000000003, 76561198000000099
     alice = T.player({ name = "alice", x = 5, y = 5, sid = SID_A })
@@ -445,33 +445,19 @@ return function(T)
     T.player({ name = "dave", x = 500, y = 500, sid = 76561198000000007 })
     rec, hs = seed("alice", rect(100, 100, 10, 10))
     rec.grants = { { user = "carol", bits = MEMBER + MANAGE }, { user = "mia", bits = MEMBER } }
-    check(R.binding("carol") == nil, "前提：carol 沒綁定")
-    check(T.cmd(mia, "list", {}).ok and T.cmd(mia, "detail", { claimId = rec.claimId }).ok
-        and T.cmd(carolS, "list", {}).ok and R.binding("mia") == nil and R.binding("carol") == nil,
-        "list／detail 不產生綁定")
-    res = cmd(carolS, "share", rec, { targetUsername = "dave", bits = MEMBER })
-    local b = R.binding("carol")
-    check(res.ok and b ~= nil and b.sid == SID_C, "未綁定的 MANAGE 成員第一次 share：綁定")
-    local impostor = T.player({ name = "carol", x = 500, y = 500, sid = SID_X })
-    local grants = #rec.grants
-    res = stop(impostor, rec, { "dave" })
-    check(code(res) == "IDENTITY_UNVERIFIED" and #rec.grants == grants, "之後同名不同 SteamID：IDENTITY_UNVERIFIED、沒有改動")
+    check(T.cmd(mia, "detail", { claimId = rec.claimId }).actorRole == "member", "一般成員仍是成員")
+    check(cmd(carolS, "share", rec, { targetUsername = "dave", bits = MEMBER }).ok, "管理成員可分享")
+    T.disconnect(carolS)
+    local again = T.player({ name = "carol", x = 500, y = 500, sid = SID_X })
+    check(stop(again, rec, { "dave" }).ok, "同登入名換 Steam 帳號仍有管理權")
+    check(code(cmd(again, "release", rec)) == "NOT_OWNER", "管理不是屋主，不能放棄")
     T.failWrites = true
-    local nina = T.player({ name = "nina", x = 500, y = 500, sid = 76561198000000005 })
-    rec.grants[#rec.grants + 1] = { user = "nina", bits = MEMBER }
-    res = cmd(nina, "leave", rec)
-    check(code(res) == "IDENTITY_UNVERIFIED" and MSH.Claims.grantOf(rec, "nina") ~= nil and T.logged("BIND_REFUSED"),
-        "綁定寫不進去：IDENTITY_UNVERIFIED、寫 audit、沒有改動")
+    check(cmd(mia, "leave", rec).ok and not MSH.Claims.grantOf(rec, "mia"), "離開不需要先寫綁定")
     T.failWrites = false
-    local leo = T.player({ name = "leo", x = 500, y = 500, sid = 76561198000000006 })
+    local leo = T.player({ name = "leo", x = 500, y = 500, sid = SID_A })
     local legacy = seed("leo", rect(300, 300, 5, 5))
     legacy.source = MSH.SOURCE.LEGACY
-    check(R.binding("leo") == nil, "前提：legacy 屋主沒綁定")
-    res = T.cmd(leo, "preview", { rects = { rect(300, 300, 5, 5) }, claimId = legacy.claimId })
-    check(res ~= nil and R.binding("leo") == nil, "preview 帶 claimId（查詢，經過 Claims.owned）不綁定")
-    res = T.cmd(leo, "release", { claimId = legacy.claimId, expectedRevision = legacy.revision })
-    b = R.binding("leo")
-    check(res.ok and b ~= nil and b.sid == 76561198000000006, "legacy 屋主第一次 release：綁定")
+    check(cmd(leo, "release", legacy).ok, "同 Steam 帳號的另一個登入名能管理自己的原版屋")
 
     T.section("停止分享後重開：原生存檔比 registry 舊、名單還有他，也不復活（計畫 §12.1 #15）")
     boot()
@@ -615,62 +601,30 @@ return function(T)
             "不能停止自己；沒有管理的成員不能停止別人")
     end
 
-    T.section("身分：上線就綁定（Steam 模式，來源 LOGIN）")
+    T.section("離線名冊：只記活的主玩家，暫時寫入失敗保留重試間隔")
     do
-        local function refusals(name)
-            local n = 0
-            for _, line in ipairs(T.logs) do
-                if string.find(line, "BIND_REFUSED\t" .. name .. "\t", 1, true) then n = n + 1 end
-            end
-            return n
-        end
-        boot({ steam = true })
-        local una = T.player({ name = "una", sid = 76561198000000101 })
-        T.tick(15)
-        local bu = R.binding("una")
-        check(bu ~= nil and bu.sid == 76561198000000101 and bu.src == "LOGIN" and T.logged("BIND\tuna\t-\tLOGIN"),
-            "在線未綁定：一次掃描後綁定、來源 LOGIN")
-        check(MSH.Identity.principal(una) == "una", "綁定後 principal 照舊回名字")
-        -- 改名證據：同一 SteamID 兩分鐘內以別的名字 OnNewGame
-        local sidV = 76561198000000102
-        T.fire("OnNewGame", T.player({ name = "vera2", sid = sidV, offline = true }))
-        T.player({ name = "vera", sid = sidV })
-        T.tick(40)
-        check(R.binding("vera") == nil and refusals("vera") == 1, "有改名證據：不綁、BIND_REFUSED 只寫一次")
-        T.player({ name = "walt", sid = 76561198000000103, dead = true })
-        T.player({ name = "xena", sid = 76561198000000104, num = 1 })
-        T.tick(15)
-        check(R.binding("walt") == nil, "死亡不綁")
-        check(R.binding("xena") == nil, "分割畫面次座位不綁")
-        R.setBinding("yuri", 76561198000000105, "NEWGAME", T.now)
-        T.player({ name = "yuri", sid = 76561198000000105 })
-        R.setBinding("zack", 76561198000000106, "NEWGAME", T.now)
-        local zack = T.player({ name = "zack", sid = 76561198000000199 })
-        T.tick(15)
-        check(R.binding("yuri").src == "NEWGAME", "已綁定同 SteamID：不動")
-        check(R.binding("zack").sid == 76561198000000106 and MSH.Identity.principal(zack) == nil,
-            "已綁定不同 SteamID：不改、principal 回 nil")
         boot()
-        T.player({ name = "una", sid = 76561198000000101 })
+        T.player({ name = "una" })
+        T.player({ name = "walt", dead = true })
+        T.player({ name = "xena", num = 1 })
         T.tick(15)
-        check(R.binding("una") == nil, "非 Steam 模式不綁")
+        check(R.knownNames.una and not R.knownNames.walt and not R.knownNames.xena, "非 Steam 模式也只記主玩家")
         boot({ steam = true })
-        local writes = 0
-        local origSet = R.setBinding
-        R.setBinding = function(...)
+        local writes, original = 0, R.remember
+        R.remember = function(name)
             writes = writes + 1
-            return origSet(...)
+            return original(name)
         end
         T.failWrites = true
-        T.player({ name = "vic", sid = 76561198000000107 })
+        T.player({ name = "vic" })
         T.tick(15)
-        check(writes == 1 and R.binding("vic") == nil, "寫檔失敗：不綁定")
-        T.tick(500)                         -- 再 50 秒
-        check(writes == 1, "寫檔失敗後 60 秒內不再寫檔")
+        check(writes == 1 and not R.knownNames.vic, "寫入失敗不列入名冊")
+        T.tick(500)
+        check(writes == 1, "失敗後 60 秒內不重寫")
         T.failWrites = false
-        T.tick(150)                         -- 超過 60 秒
-        check(writes == 2 and R.binding("vic") ~= nil and R.binding("vic").src == "LOGIN", "60 秒後重試、成功綁定")
-        R.setBinding = origSet
+        T.tick(150)
+        check(writes == 2 and R.knownNames.vic, "60 秒後重試且成功只寫一次")
+        R.remember = original
     end
 
     T.section("分享對象：伺服器認得的玩家才能新加、候選清單（使用者 2026-10-12）")
@@ -683,7 +637,7 @@ return function(T)
         local r = seed("alice", rect(100, 100, 10, 10))
         seed("alice", rect(300, 300, 5, 5)).grants = { { user = "zoe", bits = MEMBER } }   -- 以前分享過、現在離線
         seed("olaf", rect(500, 500, 5, 5))                                                 -- 別間的屋主、離線
-        R.setBinding("quiet", 76561198000000205, "LOGIN", T.now)                           -- 登入過（Steam）、離線
+        R.remember("quiet")  -- 登入過、離線
         local function cands(p, query)
             local res = T.cmd(p, "shareCandidates", { claimId = r.claimId, query = query })
             if not res.ok then return res.code, 0 end
@@ -714,6 +668,6 @@ return function(T)
         check(cmd(al, "share", r, { targetUsername = "quiet", bits = MEMBER }).ok
             and cmd(al, "share", r, { targetUsername = "olaf", bits = MEMBER }).ok
             and cmd(al, "share", r, { targetUsername = "zoe", bits = MEMBER }).ok,
-            "離線但認得的可以：登入過（Steam 綁定）、別間的屋主、別間的成員")
+            "離線但認得的可以：登入過、別間的屋主、別間的成員")
     end
 end

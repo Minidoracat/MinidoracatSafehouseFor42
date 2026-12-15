@@ -508,7 +508,11 @@ end
 function SW.readSummary(try)
     local E = SW.api()
     if E == nil or type(E.requestList) ~= "function" then return SW.endSummary(SW.sumEnvs, false) end
-    local rid = E.requestList(function(res) SW.onSummaryList(res, try) end)
+    -- 每輪摘要只接受自己那一批回覆。
+    local batch = SW.sumEnvs
+    local rid = E.requestList(function(res)
+        if SW.sumEnvs == batch then SW.onSummaryList(res, try) end
+    end)
     if rid == nil and not SW.retrySummary(try, SW.readSummary) then SW.endSummary(SW.sumEnvs, true) end
 end
 
@@ -533,7 +537,7 @@ end
 
 -- 一輪補讀還缺的級別，這輪全部回來才決定結算或再補
 function SW.readMissing(try)
-    local E = SW.api()
+    local E, batch = SW.api(), SW.sumEnvs
     local waiting = 1
     local function done()
         waiting = waiting - 1
@@ -549,6 +553,7 @@ function SW.readMissing(try)
         waiting = waiting + 1
         local product = SW.product(t)
         local rid = E and E.requestState(SW.SRC, product, function(env)
+            if SW.sumEnvs ~= batch then return end
             if type(env) == "table" and env.ok ~= false and type(env.entitlement) == "table" then
                 SW.sumEnvs[product], SW.sumMissing[t] = env, nil
             end
@@ -1032,7 +1037,8 @@ end
 
 -- 報價回覆帶的方案（Economy 寫入回覆都附 snapshot，客戶端先 adopt 才回呼）；沒帶時退回快取
 function SW.quotePlan(res, product)
-    local env = type(res.snapshot) == "table" and res.snapshot or SW.api().getState(SW.SRC, product)
+    local E = SW.api()
+    local env = type(res.snapshot) == "table" and res.snapshot or (E and E.getState(SW.SRC, product))
     return type(env) == "table" and env.plan or nil
 end
 

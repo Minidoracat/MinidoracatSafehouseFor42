@@ -13,7 +13,7 @@
 --
 -- ClearZombiesAtHome：名單上的活人（屋主或成員）站在範圍內時，每 SWEEP_MS 把那間範圍內的活殭屍刪掉，走進來的也算。
 -- 「在家」照原生名單（SafeHouse.playerAllowed(String) :288-290，引擎記到訪也用它）：管理員路過、不在名單上的人不算；
--- 名字先過 Identity.principal（分割畫面次座位、SteamID 對不上的不算）。
+-- 名字先過 Identity.principal（分割畫面次座位、動物與同物件更名不算）。
 -- 多塊安全屋每塊同一個 owner 標記（Native.lua），人站在其中一塊就整間一起清；原版屋一間一間算。
 -- 那一塊原生建立未滿 ClearZombiesAfterHours（現實小時，預設 24）時，站在裡面不算在家（homes 註解）。
 -- 刪掉已經有 owner 客戶端的殭屍：removeFromWorld 把它移出 zombieMap、清掉 owner（IsoZombie.java:4335-4349），owner 之後

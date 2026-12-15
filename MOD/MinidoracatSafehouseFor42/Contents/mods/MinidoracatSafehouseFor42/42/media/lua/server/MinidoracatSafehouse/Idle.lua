@@ -102,16 +102,16 @@ end
 -- Economy READY 且有保險產品時讀這位屋主這一級的保險租約；其餘回 nil（只用記錄）
 local function liveInsurance(owner, t)
     local E = MSH.Economy
-    if E and E.status == "READY" and E.insureReady then return E.insurance(owner, t) end
+    if E and E.insureReady and E.effectiveStatus() == "READY" then return E.insurance(owner, t) end
     return nil
 end
 
--- 付費名額 { rent, buy }。Economy 沒裝或版本不支援＝都 0（鐵則：付費名額＝0；失去保護的屋由 held 給完整期限）；
+-- 付費名額 { rent, buy }。僅 Economy 沒裝時＝都 0（鐵則：付費名額＝0；失去保護的屋由 held 給完整期限）；
 -- 讀不到或結果未定回 nil
 local function coverage(owner, t)
     local E = MSH.Economy
-    local st = E and E.status
-    if st == "ABSENT" or st == "UNSUPPORTED" then return { rent = 0, buy = 0 } end
+    local st = E and E.effectiveStatus()
+    if st == "ABSENT" then return { rent = 0, buy = 0 } end
     if st ~= "READY" then return nil end
     return E.coverage(owner, t)
 end
@@ -371,15 +371,15 @@ end
 
 function I.tick(now)
     local E = MSH.Economy
-    if #I.insQueue == 0 or E == nil or E.status == "OFF" or not MSH.Registry.ready() then return end
+    if #I.insQueue == 0 or E == nil or E.effectiveStatus() ~= "READY" or not MSH.Registry.ready() then return end
     local md = I.state()
     local rest = {}
     for _, q in ipairs(I.insQueue) do
         local obs = q.obs
-        if obs == nil and E.status == "READY" and E.insureReady then obs = E.insurance(q.owner, q.tier) end
+        if obs == nil and E.insureReady then obs = E.insurance(q.owner, q.tier) end
         if obs ~= nil and obs.ok then
             insStore(md, q.owner, q.tier, insApply(insRecord(md, q.owner, q.tier), obs, now))
-        elseif E.status == "READY" and E.insureReady then
+        elseif E.insureReady then
             rest[#rest + 1] = q   -- 快照不能用、也讀不到：留到下一次
         end
     end

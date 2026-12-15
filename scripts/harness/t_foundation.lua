@@ -87,20 +87,21 @@ return function(T)
     check(MSH.Registry.readOnly and MSH.Health.blocked(), "schema 比程式新：registry 唯讀、health blocked")
     check(T.gmd[MSH.TAG].schemaVersion == 99, "唯讀時不改寫 schemaVersion")
 
-    T.section("Registry：私有儲存（個人上限、綁定）")
+    T.section("Registry：私有儲存（個人上限、離線名冊）")
     MSH = T.boot()
     R = MSH.Registry
-    check(R.setOverride("alice", 3) and R.setBinding("bob", 76561198000000016, "NEWGAME", T.now), "寫入個人上限與綁定")
+    check(R.setOverride("alice", 3) and R.remember("bob"), "寫入個人上限與名冊")
     check(R.setOverride("alice", nil), "刪除個人上限")
     check(R.setOverride("carol", 0), "個人上限可設 0")
     local path = R.privatePath()
+    MSH = T.boot({ keepFiles = true })
+    R = MSH.Registry
+    check(R.override("alice") == nil and R.override("carol") == 0 and R.knownNames.bob, "重開後個人上限與離線名冊保留")
     T.files[path .. ".state.txt"] = nil   -- 舊檔不帶完成標記
     T.files[path].lines[#T.files[path].lines + 1] = "garbage\tline"
     MSH = T.boot({ keepFiles = true })
     R = MSH.Registry
-    check(R.override("alice") == nil and R.override("carol") == 0, "重開後個人上限照最後一行")
-    check(R.binding("bob") ~= nil and R.binding("bob").sid == 76561198000000016, "重開後綁定的 SteamID 數值不變")
-    check(R.privateBad == 1, "壞行略過並計數")
+    check(not R.knownNames.bob and R.override("carol") == nil and R.privateBad == 1, "壞行不套用部分資料")
     check(R.privateUnreadable and not R.setOverride("dave", 2) and R.override("dave") == nil, "壞行拒絕寫入且不改記憶體")
     MSH = T.boot({ keepFiles = true, beforeStart = function(env) env.unreadable[path] = true end })
     check(MSH.Registry.privateUnreadable and MSH.Health.blocked(), "私有檔存在卻讀不開：fail closed、health blocked")
@@ -175,28 +176,26 @@ return function(T)
     check(#H.state.blockers == #H.BLOCKERS + 4 and #H.state.warnings == 3 and #missing == 0,
         "每個必要設定與建議都有逐項說明（缺 " .. table.concat(missing, ",") .. "）")
 
-    T.section("Identity：principal、綁定、改名證據、身分異常")
+    T.section("Identity：主玩家原登入名、物件更名與服務名稱")
     MSH = T.boot()
     local I = MSH.Identity
     local alice = T.player({ name = "alice", sid = 76561198000000016 })
     local seat2 = T.player({ name = "guest", num = 1 })
     check(I.principal(alice) == "alice" and I.principal(seat2) == nil, "非 Steam：主玩家回名字、分割畫面次玩家沒有身分")
     T.steam = true
-    check(I.principal(alice) == "alice", "Steam、還沒綁定：回名字（匯入前照 VehicleManager）")
-    I.onNewGame(alice)
-    check(MSH.Registry.binding("alice") ~= nil, "OnNewGame 綁定登入名")
     alice.sid = 76561198000000032
-    check(I.principal(alice) == nil, "SteamID 不符：沒有身分")
-    alice.sid = 76561198000000016
-    local mallory = T.player({ name = "mallory", sid = 76561198000000048 })
-    I.onNewGame(mallory)                        -- mallory 的 Steam 帳號剛建過角色
-    MSH.Registry.bindings["mallory"] = nil      -- 模擬另一個名字（下面改名）
+    check(I.principal(alice) == "alice", "更換 Steam 帳號不改權限")
+    local mallory = T.player({ name = "mallory", admin = true })
+    check(T.cmd(mallory, "list").ok, "先用原名取得清單")
     mallory.name = "victim"
-    local okBind, why2 = I.bindForClaim(mallory, T.now)
-    check(not okBind and why2 == "RENAME_EVIDENCE", "同一 SteamID 兩分鐘內以別的名字建過角色：拒絕綁定")
-    check(MSH.Registry.binding("victim") == nil, "被拒時不寫綁定")
-    local carol = T.player({ name = "carol", sid = 76561198000000064 })
-    check(I.bindForClaim(carol, T.now) and MSH.Registry.binding("carol").src == "CLAIM", "乾淨的座位：建立時綁定建立者")
+    check(I.principal(mallory) == nil and not MSH.Srv.isAdmin(mallory), "同一物件變更名字：身分與管理員指令都拒絕")
+    mallory.name = "mallory"
+    check(I.principal(mallory) == nil, "同一物件改回原名仍拒絕")
+    local fresh = T.player({ name = "Carol", oid = mallory.oid, sid = mallory.sid })
+    check(I.principal(fresh) == "Carol", "新物件重用座位，保留新登入名大小寫，沒有兩分鐘限制")
+    local animal = T.player({ name = "cow" })
+    animal.__is = { IsoAnimal = true }
+    check(not I.principal(animal) and not I.principal(T.player({ name = "   ", offline = true })), "動物與空白登入名都排除")
     T.steam = false
     T.player({ name = "@MSH:1" })
     I.tick(T.now + 5000)
@@ -283,8 +282,9 @@ return function(T)
     res = T.cmd(p, "testMut", { n = 4 })
     check(res.code == "RATE_LIMITED", "5 秒 20 個指令以上限流")
     T.steam = true
-    MSH.Registry.bindings["mallory2"] = { sid = 1, src = "TEST", at = 0 }
-    local imp = T.player({ name = "mallory2", sid = 2 })
+    local imp = T.player({ name = "before" })
+    MSH.Identity.principal(imp)
+    imp.name = "mallory2"
     T.fire("OnClientCommand", MSH.MODULE, "testQuery", imp, { protocol = MSH.PROTOCOL })
     T.fire("OnClientCommand", MSH.MODULE, "testQuery", imp, { protocol = MSH.PROTOCOL })
     local unv = 0

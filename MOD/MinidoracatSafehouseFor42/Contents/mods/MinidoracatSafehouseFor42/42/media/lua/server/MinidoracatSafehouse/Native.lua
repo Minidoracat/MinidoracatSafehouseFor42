@@ -316,7 +316,7 @@ function N.onlinePlayer(name)
     local list = getOnlinePlayers()
     for i = 0, list:size() - 1 do
         local p = list:get(i)
-        if p:getUsername() == name then return p end
+        if p:getUsername() == name and (MSH.claimIdOf(name) or MSH.Identity.principal(p) == name) then return p end
     end
     return nil
 end

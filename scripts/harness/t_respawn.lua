@@ -105,8 +105,8 @@ return function(T)
     T.files[R.privatePath()].lines[#T.files[R.privatePath()].lines + 1] = "1\tspawn\talice\t1.5\t2\t0"
     T.files[R.privatePath()].lines[#T.files[R.privatePath()].lines + 1] = "1\tspawn\talice\tx"
     boot({ keepGmd = true, keepFiles = true, keepHouses = true })
-    check(same(R.spawn("alice"), 101, 108, 0) and R.privateBad == 2 and not R.setSpawn("bob", nil),
-        "壞行（小數、刪除欄不是 -）計數、拒絕追加")
+    check(not R.spawn("alice") and not R.spawn("bob") and R.privateBad == 2 and not R.setSpawn("bob", nil),
+        "壞行（小數、刪除欄不是 -）計數，不套用部分重生點、拒絕追加")
     local repaired = T.files[R.privatePath()].lines
     table.remove(repaired)
     table.remove(repaired)
@@ -157,28 +157,37 @@ return function(T)
     for _, line in ipairs(T.prints) do if string.find(line, "respawn apply failed", 1, true) then printed = true end end
     check(okFire and printed, "套用時丟錯：包在 pcall 裡、記 log、不往外丟")
 
-    T.section("身分：套用與清除都照 principal（Steam 模式比對綁定的 SteamID、改名跡象拒絕清除）")
+    T.section("身分：套用與清除都照原登入名")
     boot({ steam = true })
     seed("sam", { rect(500, 500, 8, 8) })
     local SID_SAM = 76561198000000301
-    R.setBinding("sam", SID_SAM, "NEWGAME", T.now)
     R.setSpawn("sam", { x = 503, y = 504, z = 0 })
     local function steamChar(sid)
         local sp = T.player({ name = "sam", sid = sid, x = 9000.5, y = 9000.5, z = 0, offline = true })
         T.fire("OnNewGame", sp)
         return sp
     end
-    check(unmoved(steamChar(76561198000000399)), "登入名相同但 SteamID 和綁定不符：不套用（原版出生點）")
-    check(moved(steamChar(SID_SAM), 503, 504, 0), "SteamID 相符：放到點上")
-    local sidV = 76561198000000302
-    T.fire("OnNewGame", T.player({ name = "vera2", sid = sidV, offline = true }))
-    local vera = T.player({ name = "vera", sid = sidV })
-    T.tick(40)
+    check(moved(steamChar(76561198000000399), 503, 504, 0), "同登入名換 Steam 帳號：照原點重生")
+    check(moved(steamChar(SID_SAM), 503, 504, 0), "原帳號也一樣")
+    local vera = T.player({ name = "vera2" })
+    check(T.cmd(vera, "list").ok, "改名前以在線指令取得清單")
+    vera.name = "vera"
     R.setSpawn("vera", { x = 501, y = 501, z = 0 })
     check(T.cmd(vera, "clearRespawn", {}).code == "IDENTITY_UNVERIFIED" and same(R.spawn("vera"), 501, 501, 0),
         "改名跡象下清除：IDENTITY_UNVERIFIED、點還在")
     local samP = T.player({ name = "sam", sid = SID_SAM })
-    check(T.cmd(samP, "clearRespawn", {}).ok and R.spawn("sam") == nil, "綁定相符的人清除：OK")
+    check(T.cmd(samP, "clearRespawn", {}).ok and R.spawn("sam") == nil, "本人清除：OK")
+
+    boot()
+    seed("Bob", { rect(500, 500, 8, 8) })
+    R.setSpawn("Bob", { x = 503, y = 504, z = 0 })
+    local temporary = T.player({ name = "Bob", oid = 1, offline = true, x = 9000.5, y = 9000.5 })
+    T.fire("OnNewGame", temporary)
+    check(moved(temporary, 503, 504, 0) and not R.knownNames.Bob, "建角暫時物件套用重生點但不進離線名冊")
+    local connected = T.player({ name = "Bob", oid = 1 })
+    check(T.cmd(connected, "detail", { claimId = 1 }).actorRole == "owner", "同名同 ID 的 Bob 正式上線有屋主權限")
+    MSH.Identity.tick(T.now + 1200)
+    check(R.knownNames.Bob, "Bob 正式上線後才記入名冊")
 
     T.section("開服：原版重生旗標換成本 MOD 的點（只收原版真的會採用的），再清掉 managed 原生的全部旗標")
     boot()
