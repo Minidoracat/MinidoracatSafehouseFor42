@@ -763,7 +763,7 @@
     "IGUI_MSH_Vehicle_Blocked": "你不能进这间安全屋，开车也进不去。",
     "IGUI_MSH_Vehicle_BlockedRider": "车上有人不能进这间安全屋，车子开不进去。",
     "IGUI_MSH_Ladder_Blocked": "你不能进这间安全屋，爬梯子也进不去。",
-    "IGUI_MSH_WhatsNew": "安全屋改认服务器登录名。请用原名登录，大小写也要相同。",
+    "IGUI_MSH_WhatsNew": "安全屋改用服务器用户名。沿用原名，A 和 a 不同。",
     "IGUI_MSH_Code_Generic": "服务器拒绝了这个请求（%1）。",
     "IGUI_MSH_Alert_Title": "安全屋",
     "IGUI_MSH_Alert_Generic": "服务器的安全屋提示：%1",
