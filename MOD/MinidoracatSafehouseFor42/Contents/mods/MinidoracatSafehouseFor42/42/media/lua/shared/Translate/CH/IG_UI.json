@@ -930,7 +930,7 @@
     "IGUI_MSH_Indoor_Sub_OPEN": "屋頂擋得住雨，但體溫照室外算。",
     "IGUI_MSH_Indoor_Sub_CANOPY": "四周沒有圍起來，體溫照室外算。要算室內，四周補上牆、門框或窗框。",
     "IGUI_MSH_Indoor_Sub_OUTSIDE": "走進房子，或在房子裡的地上按右鍵再檢查。",
-    "IGUI_MSH_Indoor_Sub_MAP_ROOM": "地圖原有的建築照遊戲本來的規則算室內，不用檢查。",
+    "IGUI_MSH_Indoor_Sub_MAP_ROOM": "地圖原有建築的範圍永遠算室內，牆、地板、屋頂拆光也一樣，遊戲內沒辦法改。要找室外的地方，請到原本的範圍外。",
     "IGUI_MSH_Indoor_Sub_BASEMENT": "地下不淋雨，但體溫照室外算。",
     "IGUI_MSH_Indoor_RoomLine": "這個房間 · %1 格 · 屋頂 %2／%3",
     "IGUI_MSH_Indoor_Gap": "牆缺 %1 格",

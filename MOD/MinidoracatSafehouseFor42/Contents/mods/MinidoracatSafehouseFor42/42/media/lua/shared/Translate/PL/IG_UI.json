@@ -930,7 +930,7 @@
     "IGUI_MSH_Indoor_Sub_OPEN": "Dach chroni przed deszczem, ale temperatura ciała jest liczona jak na zewnątrz.",
     "IGUI_MSH_Indoor_Sub_CANOPY": "Nic tego miejsca nie zamyka, więc temperatura ciała jest liczona jak na zewnątrz. Aby było wnętrzem, otocz je ścianami, framugami lub ramami okien.",
     "IGUI_MSH_Indoor_Sub_OUTSIDE": "Wejdź do budynku albo kliknij prawym przyciskiem podłogę w środku i sprawdź ponownie.",
-    "IGUI_MSH_Indoor_Sub_MAP_ROOM": "Budynki należące do mapy działają według zwykłych zasad gry, więc nie ma czego sprawdzać.",
+    "IGUI_MSH_Indoor_Sub_MAP_ROOM": "Budynki należące do mapy są zawsze traktowane jak wnętrze na całym swoim pierwotnym obszarze, nawet po rozebraniu ścian, podłogi i dachu, i nie da się tego zmienić w grze. Miejsca traktowanego jak na zewnątrz szukaj poza tym obszarem.",
     "IGUI_MSH_Indoor_Sub_BASEMENT": "Pod ziemią nie pada, ale temperatura ciała jest liczona jak na zewnątrz.",
     "IGUI_MSH_Indoor_RoomLine": "To pomieszczenie · pola: %1 · z dachem: %2/%3",
     "IGUI_MSH_Indoor_Gap": "Brak ściany · pola: %1",

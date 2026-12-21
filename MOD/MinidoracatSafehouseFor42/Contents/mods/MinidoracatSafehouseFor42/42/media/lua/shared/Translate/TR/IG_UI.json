@@ -930,7 +930,7 @@
     "IGUI_MSH_Indoor_Sub_OPEN": "Çatı yağmuru keser ama vücut sıcaklığınız dış mekana göre değişir.",
     "IGUI_MSH_Indoor_Sub_CANOPY": "Etrafı kapalı değil, bu yüzden vücut sıcaklığınız dış mekana göre değişir. İç mekan olması için etrafını duvar, kapı çerçevesi veya pencere çerçevesiyle kapatın.",
     "IGUI_MSH_Indoor_Sub_OUTSIDE": "Bir binaya girin veya bina içindeki zemine sağ tıklayıp tekrar kontrol edin.",
-    "IGUI_MSH_Indoor_Sub_MAP_ROOM": "Haritanın kendi binaları oyunun normal kurallarına uyar, kontrol edilecek bir şey yok.",
+    "IGUI_MSH_Indoor_Sub_MAP_ROOM": "Haritanın kendi binalarının kapladığı alan, duvarlar, zemin ve çatı tamamen sökülse bile her zaman iç mekan sayılır ve bu oyun içinde değiştirilemez. Dış mekan sayılan bir yer için o alanın dışına çıkın.",
     "IGUI_MSH_Indoor_Sub_BASEMENT": "Yer altında ıslanmazsınız ama vücut sıcaklığınız dış mekana göre değişir.",
     "IGUI_MSH_Indoor_RoomLine": "Bu oda · kare: %1 · çatılı: %2/%3",
     "IGUI_MSH_Indoor_Gap": "Eksik duvar · kare: %1",

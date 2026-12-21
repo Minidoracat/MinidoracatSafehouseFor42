@@ -930,7 +930,7 @@
     "IGUI_MSH_Indoor_Sub_OPEN": "屋根で雨はしのげますが、体温は屋外と同じ扱いです。",
     "IGUI_MSH_Indoor_Sub_CANOPY": "周りが囲まれていないため、体温は屋外と同じ扱いです。屋内にするには、壁、ドア枠、窓枠で周りを囲んでください。",
     "IGUI_MSH_Indoor_Sub_OUTSIDE": "建物の中に入るか、建物の中の床を右クリックしてもう一度チェックしてください。",
-    "IGUI_MSH_Indoor_Sub_MAP_ROOM": "マップに元からある建物はゲーム本来のルールで判定されるため、チェックは不要です。",
+    "IGUI_MSH_Indoor_Sub_MAP_ROOM": "マップに元からある建物の範囲は、壁、床、屋根をすべて撤去しても常に屋内扱いで、ゲーム内では変更できません。屋外扱いの場所が必要なら、元の範囲の外へ出てください。",
     "IGUI_MSH_Indoor_Sub_BASEMENT": "地下なので雨には濡れませんが、体温は屋外と同じ扱いです。",
     "IGUI_MSH_Indoor_RoomLine": "この部屋 · %1マス · 屋根 %2/%3",
     "IGUI_MSH_Indoor_Gap": "壁の不足 · %1マス",

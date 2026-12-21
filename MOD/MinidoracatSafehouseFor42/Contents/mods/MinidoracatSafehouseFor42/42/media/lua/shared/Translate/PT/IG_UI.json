@@ -930,7 +930,7 @@
     "IGUI_MSH_Indoor_Sub_OPEN": "O telhado protege da chuva, mas a sua temperatura corporal segue a do exterior.",
     "IGUI_MSH_Indoor_Sub_CANOPY": "Nada fecha esta área, por isso a sua temperatura corporal segue a do exterior. Para contar como interior, feche-a com paredes, vãos de porta ou vãos de janela.",
     "IGUI_MSH_Indoor_Sub_OUTSIDE": "Entre num edifício, ou clique com o botão direito no chão lá dentro e verifique de novo.",
-    "IGUI_MSH_Indoor_Sub_MAP_ROOM": "Os edifícios originais do mapa seguem as regras normais do jogo, por isso não há nada a verificar.",
+    "IGUI_MSH_Indoor_Sub_MAP_ROOM": "Os edifícios originais do mapa contam sempre como interior em toda a sua área inicial, mesmo que retire as paredes, o chão e o telhado, e isso não pode ser alterado no jogo. Para encontrar um sítio que conte como exterior, saia dessa área.",
     "IGUI_MSH_Indoor_Sub_BASEMENT": "No subsolo não apanha chuva, mas a sua temperatura corporal segue a do exterior.",
     "IGUI_MSH_Indoor_RoomLine": "Esta divisão · quadrados: %1 · com telhado: %2/%3",
     "IGUI_MSH_Indoor_Gap": "Parede em falta · quadrados: %1",

@@ -930,7 +930,7 @@
     "IGUI_MSH_Indoor_Sub_OPEN": "Le toit protège de la pluie, mais votre température corporelle suit celle de l'extérieur.",
     "IGUI_MSH_Indoor_Sub_CANOPY": "Rien ne ferme cet endroit, donc votre température corporelle suit celle de l'extérieur. Pour en faire un intérieur, fermez-le avec des murs, des cadres de porte ou des cadres de fenêtre.",
     "IGUI_MSH_Indoor_Sub_OUTSIDE": "Entrez dans un bâtiment, ou faites un clic droit sur le sol à l'intérieur et vérifiez à nouveau.",
-    "IGUI_MSH_Indoor_Sub_MAP_ROOM": "Les bâtiments d'origine de la carte suivent les règles normales du jeu, il n'y a donc rien à vérifier.",
+    "IGUI_MSH_Indoor_Sub_MAP_ROOM": "Les bâtiments d'origine de la carte comptent toujours comme intérieur sur toute leur zone initiale, même si vous retirez les murs, le sol et le toit ; cela ne peut pas être modifié en jeu. Pour trouver un endroit qui compte comme extérieur, sortez de cette zone.",
     "IGUI_MSH_Indoor_Sub_BASEMENT": "On reste au sec sous terre, mais votre température corporelle suit celle de l'extérieur.",
     "IGUI_MSH_Indoor_RoomLine": "Cette pièce · cases : %1 · avec toit : %2/%3",
     "IGUI_MSH_Indoor_Gap": "Mur manquant · cases : %1",

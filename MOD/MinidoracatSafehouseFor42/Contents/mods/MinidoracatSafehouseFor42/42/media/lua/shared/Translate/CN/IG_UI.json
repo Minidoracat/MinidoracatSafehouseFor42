@@ -930,7 +930,7 @@
     "IGUI_MSH_Indoor_Sub_OPEN": "屋顶能挡雨，但体温按室外算。",
     "IGUI_MSH_Indoor_Sub_CANOPY": "四周没有围起来，体温按室外算。想算室内，就用墙、门框或窗框把四周围起来。",
     "IGUI_MSH_Indoor_Sub_OUTSIDE": "走进房子里，或在房子里的地面上点右键再检查。",
-    "IGUI_MSH_Indoor_Sub_MAP_ROOM": "地图自带的建筑按游戏原本的规则算，不用检查。",
+    "IGUI_MSH_Indoor_Sub_MAP_ROOM": "地图自带建筑的范围永远算室内，墙、地板、屋顶全拆光也一样，游戏里没法改。想找室外的地方，请到原来的范围外面。",
     "IGUI_MSH_Indoor_Sub_BASEMENT": "地下不会淋雨，但体温按室外算。",
     "IGUI_MSH_Indoor_RoomLine": "这个房间 · %1 格 · 屋顶 %2/%3",
     "IGUI_MSH_Indoor_Gap": "墙缺 %1 格",

@@ -930,7 +930,7 @@
     "IGUI_MSH_Indoor_Sub_OPEN": "El techo te protege de la lluvia, pero tu temperatura corporal sigue la del exterior.",
     "IGUI_MSH_Indoor_Sub_CANOPY": "No hay nada que cierre esta zona, así que tu temperatura corporal sigue la del exterior. Para que sea interior, ciérrala con paredes, marcos de puerta o marcos de ventana.",
     "IGUI_MSH_Indoor_Sub_OUTSIDE": "Entra a un edificio, o haz clic derecho en el piso de adentro y vuelve a comprobarlo.",
-    "IGUI_MSH_Indoor_Sub_MAP_ROOM": "Los edificios propios del mapa siguen las reglas normales del juego, así que no hay nada que comprobar.",
+    "IGUI_MSH_Indoor_Sub_MAP_ROOM": "Los edificios propios del mapa siempre cuentan como interior en toda su área original, aunque quites las paredes, el piso y el techo, y eso no se puede cambiar dentro del juego. Para encontrar un lugar que cuente como exterior, sal de esa área.",
     "IGUI_MSH_Indoor_Sub_BASEMENT": "Bajo tierra no te mojas, pero tu temperatura corporal sigue la del exterior.",
     "IGUI_MSH_Indoor_RoomLine": "Esta habitación · casillas: %1 · con techo: %2/%3",
     "IGUI_MSH_Indoor_Gap": "Falta pared · casillas: %1",

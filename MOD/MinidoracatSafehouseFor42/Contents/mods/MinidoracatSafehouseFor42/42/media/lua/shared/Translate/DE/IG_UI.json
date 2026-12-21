@@ -930,7 +930,7 @@
     "IGUI_MSH_Indoor_Sub_OPEN": "Das Dach hält den Regen ab, aber deine Körpertemperatur richtet sich nach draußen.",
     "IGUI_MSH_Indoor_Sub_CANOPY": "Nichts umschließt diesen Bereich, also richtet sich deine Körpertemperatur nach draußen. Damit er als Innenraum zählt, umschließe ihn mit Wänden, Türrahmen oder Fensterrahmen.",
     "IGUI_MSH_Indoor_Sub_OUTSIDE": "Geh in ein Gebäude oder klicke drinnen mit der rechten Maustaste auf den Boden und prüfe erneut.",
-    "IGUI_MSH_Indoor_Sub_MAP_ROOM": "Gebäude der Karte folgen den normalen Spielregeln, es gibt also nichts zu prüfen.",
+    "IGUI_MSH_Indoor_Sub_MAP_ROOM": "Gebäude der Karte zählen auf ihrer ursprünglichen Fläche immer als Innenraum, auch wenn Wände, Boden und Dach abgerissen sind, und das lässt sich im Spiel nicht ändern. Einen Platz, der als draußen zählt, findest du nur außerhalb dieser Fläche.",
     "IGUI_MSH_Indoor_Sub_BASEMENT": "Unter der Erde bleibt es trocken, aber deine Körpertemperatur richtet sich nach draußen.",
     "IGUI_MSH_Indoor_RoomLine": "Dieser Raum · Kacheln: %1 · überdacht: %2/%3",
     "IGUI_MSH_Indoor_Gap": "Fehlende Wand · Kacheln: %1",
