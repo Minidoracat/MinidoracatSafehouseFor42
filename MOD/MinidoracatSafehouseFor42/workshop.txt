@@ -1,62 +1,51 @@
 version=1
 id=3819478078
 title=[B42] Safehouse by Minidoracat
-description=[h1]🏠 Minidoracat Safehouse[/h1]
-description=[h3]By Minidoracat[/h3]
+description=[b]Mark out your own safehouse, and anyone you haven't shared it with can't walk in or drive in.[/b]
 description=
-description=[hr][/hr]
+description=[img]https://images.steamusercontent.com/ugc/11411009795865674673/D9091B5F7A956DFC8675E4BC32C3BC08D2DDE19D/[/img]
+description=[i]Use a deed, drag out an area on the ground, create it, and it's your safehouse.[/i]
 description=
-description=A safehouse system for multiplayer servers: use a deed to claim the area you choose, then share it with friends or your faction, one permission at a time.
+description=Required: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url] | Dedicated multiplayer servers only | Can be added mid-save; eligible existing safehouses are taken over when the server starts
+description=⚠️ [b]Read the full guide before you remove it[/b]: safehouses stay, but deeds disappear, and only admins can manage the ones it created or took over.
 description=
-description=[h2]📦 Requirements[/h2]
-description=[list]
-description=[*] [b]Required:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]
-description=[*] [b]Optional:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3763913359]Minidoracat MiniMap[/url] (keep claims off resource points)
-description=[*] [b]Optional:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3801482125]Minidoracat Economy[/url] (buy or rent extra safehouse slots with in-game money, if the server sells them)
-description=[*] Dedicated multiplayer servers only; the server admin must change a few vanilla safehouse settings first (see the full guide)
-description=[*] [b]Add/remove mid-save:[/b] can be added mid-save; safehouses already in the save are taken over automatically when the server starts. Read the full guide before removing it: deeds disappear and existing safehouses can no longer be managed
-description=[*] [b]Languages:[/b] 繁體中文, 简体中文, English, 日本語, 한국어, Русский, Español, Português, Türkçe, Français, Polski, Deutsch (please report any translation issues)
-description=[/list]
+description=[h2]✨ Highlights[/h2]
+description=[h3]Draw your own boundaries[/h3]
+description=Drag out one piece, then add another to make an L. How big you can go depends on the deed's tier. If you cover a road, it's marked red and you're told how to fix it.
 description=
-description=[h2]🚀 Quick start[/h2]
+description=[h3]You decide who gets in and what they can do[/h3]
+description=[img]https://images.steamusercontent.com/ugc/15790555560036795883/2C0280EC4BC0C50DC31C7FC3621DBE33AF73F4EB/[/img]
+description=Anyone you haven't shared with stops at the edge. When you share with a friend or a faction, using appliances, moving furniture, building and farming are all separate permissions.
+description=
+description=[h3]Search for an item and find it[/h3]
+description=Type a name to see which container it's in and on which floor. An arrow leads you there, or your character can walk over by itself.
+description=
+description=[h2]🚀 Getting started[/h2]
 description=[olist]
-description=[*] Craft a safehouse deed (the server may also sell deeds in the shop, let them drop as loot or allow free claims)
-description=[*] Right-click the deed, or open Safehouse Manager from the family toolbar, and choose to create a safehouse
-description=[*] Drag with the mouse or walk to two corners to mark the area, then confirm while standing inside it
-description=[*] In the manager window, share with a friend using their exact server login name, or share with your faction
+description=[*] [b]Admins, set it up once:[/b] User Panel > "Safehouse Manager" > "Admin" > "Status" tab. If "Fix server settings" appears, press it and confirm
+description=[*] [b]Get a deed:[/b] craft one from 4 Sheets of Paper, an ID Card, a town map and a Money Bundle, with a pen and a Clipboard on you
+description=[*] [b]Mark the area:[/b] right-click the deed > "Use deed" > drag over the ground > stand inside the area and press "Done" > once the checks pass, press "Create"
+description=[*] [b]Share it:[/b] "Safehouse Manager" > "Members & sharing" > tick permissions, type their login name (case-sensitive) > "Share with player"
 description=[/olist]
 description=
-description=[h2]✨ Features[/h2]
-description=[list]
-description=[*] [b]Tiered deeds[/b]: the deed tier sets how large your safehouse can be
-description=[*] [b]Custom area[/b]: drag or walk to two corners to mark the area, and join pieces into L or U shapes; you're warned about tiles inside the outline that aren't selected and won't be protected
-description=[*] [b]Avoids roads, resource points and no-build zones[/b]: roads, parking lots, buildings such as military, police and medical sites, and no-build zones set by admins cannot be claimed; road surfaces players changed still count as the original road. Admins can also draw road-exempt zones where roads don't block a claim; both kinds can be drawn in game or edited in zones.json, taking effect within seconds
-description=[*] [b]Per-permission sharing[/b]: share with players or your faction, granting appliances, building (including shoveling dirt, gravel and sand) and farming separately
-description=[*] [b]Manager window[/b]: rename, share or release your safehouses, set a respawn point, move up a tier with "Upgrade with deed", and see nearby safehouses and no-build zones on the ground
-description=[*] [b]Item search[/b]: search every container in your safehouse and follow an arrow or walk there automatically, or bind a "Toggle item search" hotkey in key bindings; when the server allows it, take items straight from where you stand inside
-description=[*] [b]Vanilla protection[/b]: non-members cannot enter or take items; zombies still spawn inside by default, and servers can turn on "No zombie spawns inside safehouses"
-description=[*] [b]No driving in[/b]: if anyone aboard can't enter, the vehicle can't drive in, trailers included
-description=[*] [b]Admin panel[/b]: adjust every rule in game, including deeds, exclusions and paid slots
-description=[*] [b]Idle release[/b]: safehouses nobody visits for too long are released; owners can buy insurance to keep them longer
-description=[*] [b]Lease reminders[/b]: pop-ups when a paid slot lease is about to end, enters grace, ends, or auto-renew fails; after renting you're asked right away whether to turn on auto-renew
-description=[/list]
-description=📖 [b]Deeds, claiming, sharing, paid slots and server settings:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3819479336]Safehouse Mod Guide[/url]
+description=[h2]❓ Common questions[/h2]
+description=[b]It keeps saying "Safehouse changes are paused because the server setup is incomplete"?[/b] Ask an admin to open the "Status" tab and fix the settings or files it lists. If old safehouses are waiting to be taken over, restart the server afterwards.
+description=[b]Can I stop zombies from spawning in my safehouse?[/b] Yes. Ask an admin to turn on "No zombie spawns inside safehouses" on the "Rules" tab. To clear ones that walk in too, add "Clear zombies inside safehouses while someone is home" (by default it starts 24 real-time hours after the safehouse is created). Then press "Apply changes".
+description=[b]Why does it keep saying I'm covering a road?[/b] By default, main roads, streets, parking lots and the tile next to them can't be claimed, so move the area off the red tiles. Your own driveway is fine if it isn't marked red.
+description=[b]I marked the wrong area. Can I change it?[/b] Yes. The owner presses "Redraw" on "Overview", with no extra deed: by default within 30 minutes of creating it, up to 5 times.
+description=[b]Will I lose it if I'm away for a long time?[/b] If nobody on the list goes back, it's released after 14 days by default, and the deed isn't returned. Bought slots protect it for 30 days; rented ones follow the lease.
 description=
-description=[h2]🔗 More Minidoracat mods[/h2]
-description=All my mods are in the [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat Mods for B42 collection[/url] — pick what you need.
-description=Author's server: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]Minidoracat B42 PVE Server mod collection[/url] (hosted in Taiwan, pure PVE).
+description=[h2]➕ Also included[/h2]
+description=Check whether a room you built counts as indoors and see which wall is missing; trade up to a bigger area with a higher-tier deed; admins can draw no-build zones; if the server allows it, set your safehouse as your respawn point.
+description=📖 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3819479336]Full guide: permissions, paid slots, server settings, removal steps[/url]
 description=
-description=[h2]💬 Feedback & community[/h2]
-description=[list]
-description=[*] [url=https://github.com/Minidoracat/MinidoracatSafehouseFor42/issues]GitHub Issues[/url]
-description=[*] [url=https://discord.gg/Gur2V67]Discord[/url]
-description=[/list]
+description=[h2]📦 Optional mods and languages[/h2]
+description=Optional: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3763913359]Minidoracat MiniMap[/url] (keeps claims off resource sites), [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3801482125]Minidoracat Economy[/url] (if the server sells them: more slots, or insurance that delays release, for in-game money)
+description=Languages: 繁體中文, 简体中文, English, 日本語, 한국어, Русский, Español, Português, Türkçe, Français, Polski, Deutsch (please report any translation issues)
 description=
-description=[h2]☕ Support the author[/h2]
-description=The mod is free and always will be, and the source code is open on GitHub. If you enjoy it, consider buying me a coffee - tips go straight into servers and mod development.
-description=[url=https://ko-fi.com/minidoracat][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_kofi.png[/img][/url] [url=https://github.com/Minidoracat/MinidoracatSafehouseFor42][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_github.png[/img][/url]
-description=
-description=[b]#Minidoracat[/b]
+description=🔗 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]All Minidoracat mods[/url] | [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]Mod collection of the author's server[/url] (hosted in Taiwan, pure PVE)
+description=💬 [url=https://github.com/Minidoracat/MinidoracatSafehouseFor42/issues]Report a problem (GitHub)[/url] | [url=https://discord.gg/Gur2V67]Discord[/url]
+description=☕ If it helps, please leave a 👍 on this page. The mod is always free; you can also [url=https://ko-fi.com/minidoracat]buy me a coffee[/url].
 description=
 description=Workshop ID: 3819478078
 description=Mod ID: MinidoracatSafehouseFor42

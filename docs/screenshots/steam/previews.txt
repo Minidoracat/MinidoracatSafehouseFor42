@@ -1,0 +1,9 @@
+# Steam 作品頁圖片列，由上到下就是顯示順序；第一張是瀏覽頁滑過時播放的動圖
+gif/claim.gif
+gif/blocked.gif
+gif/indoor.gif
+gif/share-en.gif
+en/01-overview-en.jpg
+en/13-storage-en.jpg
+en/04-preview-marks-en.jpg
+en/09-admin-rules-en.jpg

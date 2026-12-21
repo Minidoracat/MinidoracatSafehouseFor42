@@ -7,13 +7,14 @@
 
 The mod on Steam Workshop:
 https://steamcommunity.com/sharedfiles/filedetails/?id=3819478078
-{{img:01-overview-en.jpg}}
-A safehouse system for dedicated multiplayer servers: use a deed to mark your own safehouse area, which automatically stays off roads and resource sites, then share it with friends or your faction, one permission at a time.
+{{img:claim.gif}}
+[i]Mark an area on the ground, create it, and it's your safehouse.[/i]
+A safehouse system for dedicated multiplayer servers: use a deed to mark your own safehouse area, then share it with friends or your faction, one permission at a time. Roads can't be claimed and are marked red; resource sites are only checked with MiniMap installed.
 [olist]
 [*] [b]Get a deed[/b]: craft one; the server may also sell deeds in the shop, let them drop as loot, or allow free claims without a deed.
 [*] [b]Start[/b]: right-click a deed in your inventory → "Use deed", or open [b]Safehouse Manager[/b] and press "Create safehouse".
 [*] [b]Mark the area[/b]: drag with the mouse, or walk to two corners.
-[*] [b]Check and create[/b]: adjust as the checks tell you; once everything passes, stand inside the area and press "Create" on the same page.
+[*] [b]Check and create[/b]: stand inside the area and press "Done", adjust as the checks tell you, and press "Create" once everything passes.
 [*] [b]Share[/b]: on "Members & sharing" in the manager window, share it with friends or your faction.
 [/olist]
 [h3]Requirements[/h3]
@@ -24,11 +25,11 @@ A safehouse system for dedicated multiplayer servers: use a deed to mark your ow
 [/list]
 [h3]Where it works[/h3]
 [list]
-[*] [b]Dedicated multiplayer servers only[/b]: single player and self-hosted multiplayer (listen / co-op host) load the mod but can't create or manage safehouses; you'll see "Safehouse management only works on a dedicated server."
+[*] [b]Dedicated multiplayer servers only[/b]: single player loads the mod but can't create or manage safehouses; you'll see "Safehouse management only works on a dedicated server." Co-op games you host yourself aren't supported.
 [*] [b]Split-screen[/b]: players 2–4 can't create safehouses.
 [*] [b]Server admins[/b]: change a few vanilla safehouse settings first; see "Server settings".
-[*] [b]Adding mid-save[/b]: safehouses already in the save (vanilla or Better Safehouse) are taken over automatically at server start; see "Taking over existing safehouses".
-[*] [b]Protection[/b]: uses vanilla safehouses, so non-members can't enter or take items; a vehicle with anyone aboard who can't enter can't drive in either (see "Vehicles can't drive in"); by default zombies still spawn inside as in vanilla, and admins can turn on "No zombie spawns inside safehouses" and "Clear zombies inside safehouses while someone is home" (see "Known limitations").
+[*] [b]Adding mid-save[/b]: the first time you add this mod, eligible safehouses already in the save (vanilla or Better Safehouse) are taken over at server start; see "Taking over existing safehouses".
+[*] [b]Protection[/b]: uses vanilla safehouses, so non-members can't enter, take items or drive in (see "Vehicles can't drive in"); by default zombies still spawn inside as in vanilla (see "Known limitations").
 [/list]
 === 🧰 Deeds
 {{img:02-deed-tooltip-en.jpg}}
@@ -46,17 +47,17 @@ Admins choose how many tiers are enabled (3 by default, up to 8) and can change 
 [tr][td]Tier 8[/td][td]9,216 tiles[/td][td]96 x 96[/td][td]96[/td][/tr]
 [/table]
 [list]
-[*] [b]Area is the main limit[/b]: the area can be any shape as long as the total tiles stay within the max area.
-[*] [b]Outline limit[/b]: the rectangle around the whole safehouse can't be wider or longer than this; by default it's twice the side of a square of the same area, up to 96, and admins can raise it to 150. With Avoid roads on, outlines over 96 tiles need players to stand in the middle of the area to create them, and players on low screen resolutions may not manage at all; over 144, even 1920×1080 or larger may fail (the game only loads the map near players; each tile added to Road margin lowers both numbers by 2).
+[*] [b]Area limit[/b]: the total tiles can't go over the max area; for the shape rules, see "Marking the area".
+[*] [b]Outline limit[/b]: the rectangle around the whole safehouse can't be wider or longer than this; by default it's twice the side of a square of the same area, up to 96, and admins can raise it to 150. With Avoid roads on, outlines over 96 tiles need players to stand in the middle of the area to create them, and players on low screen resolutions may not manage at all; over 144, even 1920×1080 or larger may fail. Each tile added to Road margin lowers both numbers by 2.
 [*] [b]How big is tier 1[/b]: about one house with its yard.
 [*] [b]Large areas[/b]: town roads cut the land into small plots, so tier 3 and up mostly fit in the countryside.
-[*] [b]Slots[/b]: each tier has three numbers, free, buyable and rentable slots; a player's maximum for the tier is the three added together. See "Paid slots".
-[*] [b]Icons[/b]: each tier has its own wax seal color, stamped with the tier number.
-[*] [b]Hover a deed[/b]: shows that tier's max area and outline limit on this server, and whether it's enabled.
+[*] [b]How many you can have[/b]: counted separately for each tier; see "Paid slots".
+[*] [b]Hover a deed[/b]: see that tier's size limits on this server, and whether it's enabled.
 [/list]
 [h3]Getting deeds[/h3]
 [list]
-[*] [b]Crafting[/b]: each tier can be Disabled, Easy, Standard or Strict; by default only tier 1 is craftable, on Standard. The crafting list shows only the enabled difficulty (vanilla crafting window and Neat Crafting alike), and open windows update as soon as an admin changes it.
+[*] [b]Crafting[/b]: each tier can be Disabled, Easy, Standard or Strict; by default only tier 1 is craftable, on Standard. The crafting list shows only the enabled difficulty.
+[*] [b]Tier 1 Standard materials[/b]: 4 Sheets of Paper, an ID Card, any town map and a Money Bundle, plus a pen or pencil and a Clipboard (these two aren't used up).
 [*] [b]From an admin[/b]: with the vanilla /additem command.
 [*] [b]Shop[/b]: with Economy on the server, admins can list deeds in the shop.
 [*] [b]Loot[/b] (off by default): once admins turn on "Deeds drop as loot", deeds can appear when an office desk, filing cabinet or safe generates its items for the first time, using each tier's chance.
@@ -90,9 +91,7 @@ Default chances once "Deeds drop as loot" is on:
 [h3]Opening the create panel[/h3]
 [list]
 [*] [b]With a deed[/b]: right-click it in your inventory → "Use deed".
-[*] [b]From the manager window[/b]: press "Create safehouse"; the manager window hides and comes back when you close the create panel.
-[*] [b]The panel shows[/b]: "1 Select > 2 Check > 3 Confirm" at the top, marking where you are; below it, the deed in use and your slots for that tier: how many safehouses you have, the maximum, and how many free, bought and rented slots are used.
-[*] [b]Panel position[/b]: drag it elsewhere and it reopens there for the rest of this session.
+[*] [b]From the manager window[/b]: press "Create safehouse".
 [/list]
 [h3]Three ways to mark[/h3]
 [list]
@@ -109,19 +108,17 @@ Default chances once "Deeds drop as loot" is on:
 [*] [b]Too complex[/b]: fill in the notches, or move the cut-outs to the corners.
 [*] [b]"Undo" and "Clear"[/b]: step back or start over anytime.
 [/list]
-[h3]What you see[/h3]
+[h3]Watch for these while marking[/h3]
 [list]
-[*] [b]Cyan[/b]: the marked area is tinted on the floor; characters still stand on top of it, and tall grass isn't tinted, only the ground beneath it.
-[*] [b]Live numbers[/b]: area, outline and pieces sit in a "current / limit" table, with the "same as" size next to tile counts.
 [*] [b]Red[/b]: a value over its limit is marked red; breaking the shape rules turns the text and the ground area red.
-[*] [b]Unselected tiles[/b]: only the selected (lit-up) tiles are protected. When tiles inside the outline aren't selected, the marking and check pages say "Tiles inside the outline that aren't selected: N. Tiles that aren't lit up are not protected."
+[*] [b]Unselected tiles aren't protected[/b]: only the lit-up tiles are; when tiles inside the outline aren't selected, the panel says how many.
 [/list]
 [h3]Finishing and creating[/h3]
 [olist]
-[*] Press "Done" and the server runs its checks (see "Failed checks").
+[*] Stand inside the area and press "Done"; the server runs its checks (see "Failed checks"). If you pressed it from outside, walk into the area and press "Check again".
 [*] Failed items say why and how to fix them; "Edit area" takes you back to editing with your area kept.
 [*] Once everything passes, the same page lets you enter a name (leave blank to use your username) and shows which deed will be used; press "Create" to send it.
-[*] Stand inside the area when you create; the server checks again at that moment. "Cancel" or Esc takes you straight back to the start.
+[*] You also have to be inside the area when you press "Create"; the server checks again. "Cancel" or Esc takes you straight back to the start.
 [/olist]
 [h3]Distance to other safehouses[/h3]
 [list]
@@ -130,18 +127,19 @@ Default chances once "Deeds drop as loot" is on:
 [*] [b]Others need a gap[/b]: at least 2 tiles by default, per the server's setting.
 [/list]
 === 🧰 Failed checks
-{{img:04-preview-marks-en.jpg}}
-The server re-checks every rule when you send the area. Failed items, their reasons, what to do and what the red marks on the ground mean are grouped in a red box at the top; passed items fold into one "Other checks passed: N" line, and "Show" lists them.
+{{img:road.gif}}
+[i]The area covers a road, so the check marks those tiles red on the ground.[/i]
+The server re-checks every rule when you send the area. Failed items say why and how to fix them; press "Show" to see the ones that passed.
 [list]
 [*] [b]What's checked[/b]: Character, Your position, Deed, Size, Distance and overlap, Slots, Name, Other players, No-build zones (only when the server has some), Spawn points, Roads, Resource points.
-[*] [b]Red on the ground[/b]: road tiles, resource buildings, no-build zones, the protected zone around a new-character spawn point or other safehouses in the way are marked red.
+[*] [b]Also marked red[/b]: resource buildings, no-build zones, the protected zone around a new-character spawn point and other safehouses.
 [*] [b]After fixing[/b]: press "Edit area" to adjust, or "Check again".
 [*] [b]No slot left[/b]: while the tier can still be bought or rented, the panel shows "Get a slot", which opens the slots window with that tier selected.
 [/list]
 [h3]Common messages[/h3]
 [table]
 [tr][th]Message[/th][th]What to do[/th][/tr]
-[tr][td]You need to stand inside the area.[/td][td]Walk into the marked area and try again.[/td][/tr]
+[tr][td]You need to stand inside the area.[/td][td]Walk into the marked area and press "Check again".[/td][/tr]
 [tr][td]No usable deed was found in your inventory.[/td][td]Keep the deed in your inventory and try again.[/td][/tr]
 [tr][td]This deed tier is turned off on this server.[/td][td]Use a deed of an enabled tier.[/td][/tr]
 [tr][td]The area is larger than this deed allows.[/td][td]Shrink the area to within the size limit.[/td][/tr]
@@ -161,7 +159,7 @@ The server re-checks every rule when you send the area. Failed items, their reas
 [tr][td]You haven't survived long enough on this server to claim a safehouse.[/td][td]Survive a while longer and try again.[/td][/tr]
 [tr][td]This name can't be used.[/td][td]Use 1 to 40 characters.[/td][/tr]
 [tr][td]This exact position clashes with another safehouse's internal ID.[/td][td]Move the area by one tile and try again.[/td][/tr]
-[tr][td]Safehouse changes are paused because the server setup is incomplete.[/td][td]Ask an admin to press "Fix server settings" on the Status page of the safehouse admin panel.[/td][/tr]
+[tr][td]Safehouse changes are paused because the server setup is incomplete.[/td][td]Ask an admin to check the Status tab of the safehouse admin panel: if "Fix server settings" is there, press it and confirm; if not, fix the settings or files it lists. If old safehouses are waiting to be taken over, restart the server afterwards.[/td][/tr]
 [tr][td]The server has reached its safehouse limit.[/td][td]Tell an admin.[/td][/tr]
 [tr][td]The server-wide safehouse member list is full.[/td][td]Tell an admin.[/td][/tr]
 [/table]
@@ -172,7 +170,7 @@ The server re-checks every rule when you send the area. Failed items, their reas
 [*] [b]Roads by default[/b]: main roads, and streets and parking lots.
 [*] [b]Not roads by default[/b]: gravel, sidewalks and plazas; admins can add them to "Ground that counts as road".
 [*] [b]Margin[/b]: no road within 1 tile outside the area either (adjustable).
-[*] [b]Your driveway[/b]: within a few tiles of a home and its detached garage or shed, only main roads and parking lots count, so you can enclose your own driveway.
+[*] [b]Your driveway[/b]: within a few tiles of a home and its detached garage or shed, only main roads and parking lots count, so your own driveway usually fits; go by the tiles marked red on the ground.
 [*] [b]Inside buildings[/b]: floors inside the rooms of the map's own buildings never count as road (some houses have road asphalt in the garage); rooms that players wall in themselves are still judged by their ground.
 [*] [b]Changed road surfaces[/b]: tiles whose road surface players have changed are judged by the original surface the server recorded, and the server remembers it across crashes and restarts; gravel you pour on grass yourself is not road. For surfaces changed before this update, see "Known limitations".
 [*] [b]Parking data[/b]: comes from MiniMap; without it, only main roads block near homes.
@@ -201,7 +199,7 @@ Admins can draw two kinds of zones in the admin panel:
 [list]
 [*] [b]No-build zones[/b]: places where safehouses can't be built, such as dirt roads the road check can't detect. If the area covers any tile of one, you can't create or redraw it there. Only touching the edge is fine, and admins are blocked too.
 [*] [b]Road-exempt zones[/b]: roads don't block claims here. Useful for letting players build next to a roadside gas station or parking lot without turning off Avoid roads for the whole server. Only the road check is skipped: resource points, no-build zones, size, distance and overlap are still checked, and where a no-build zone overlaps a road-exempt zone, the no-build zone wins. If only part of the area is inside, roads outside it still block, and the check says so.
-[*] [b]Can I see them?[/b] Yes. The "No-build zones" (bright red) and "Road-exempt zones" (dashed white) kinds of "Show ranges on the ground" in Safehouse Manager (on by default) draw the zones near you. They update right away when an admin adds or deletes a zone in game; a hand-edited zones.json shows up once it's applied (about 5–10 seconds, or right away with "Reload" in the zone window). When a no-build check fails, the covered part is also marked red and the zone's name is shown; when the whole area is inside a road-exempt zone, the road line says roads don't block it.
+[*] [b]Where to see them[/b]: with "Show ranges on the ground" on in Safehouse Manager (on by default), nearby zones of both kinds are drawn on the ground.
 [*] [b]Existing safehouses[/b]: a no-build zone added later, or a road-exempt zone deleted later, doesn't remove them; the new zones apply the next time they're redrawn.
 [/list]
 [h3]This server's rules[/h3]
@@ -213,19 +211,18 @@ Admins can draw two kinds of zones in the admin panel:
 === 🧰 Redrawing and abandoning
 [h3]Redraw[/h3]
 [list]
-[*] [b]Time limit[/b]: within 30 minutes after creating (adjustable, 0 = off).
+[*] [b]Time limit[/b]: within 30 minutes after creating (adjustable, 0 = off), press "Redraw" on the manager's Overview.
 [*] [b]Count[/b]: up to 5 times per safehouse (adjustable 1–20).
 [*] [b]No extra deed[/b]: redrawing doesn't use or refund a deed.
-[*] [b]Start from the current shape[/b]: your current safehouse stays until the new area is created.
-[*] [b]Button[/b]: the "Area" row on the manager's Overview shows how many redraws are left, and the "Redraw" button shows the time left.
-[*] [b]Confirm[/b]: after the checks pass, press "Use new area" on the same page.
-[*] [b]After the time limit[/b]: to move it, abandon it and create a new one. Safehouses covering a new-character spawn point are the exception; see "New-character spawn points".
-[*] [b]Taken-over safehouses[/b]: can't be redrawn, but can be upgraded with a deed; if one covers a spawn point, its owner can give that part up.
+[*] [b]Start from the current shape[/b]: your current safehouse stays until the new area is created; after the checks pass, press "Use new area".
+[*] [b]Out of time or redraws[/b]: you can still upgrade with a higher-tier deed and redraw the area at the same time (see "Upgrade with deed"); if it covers a new-character spawn point, you can give that part up (see "New-character spawn points"). Only if neither fits do you need to abandon it and create a new one, and the deed isn't refunded.
+[*] [b]Taken-over safehouses[/b]: "Redraw" isn't available, but you can redraw while upgrading; if one covers a spawn point, its owner can give that part up.
 [/list]
 [h3]Upgrade with deed[/h3]
 [list]
-[*] [b]When it shows up[/b]: with a higher-tier deed in your inventory, the manager window shows "Upgrade with deed".
-[*] [b]What carries over[/b]: name, sharing list and respawn point; keep the same area or redraw it at the same time.
+[*] [b]When it shows up[/b]: when the server uses deeds and you carry a higher-tier deed that's enabled there, the manager window shows "Upgrade with deed"; it isn't available in free mode.
+[*] [b]What carries over[/b]: name and sharing list.
+[*] [b]Area[/b]: keep it or redraw it at the same time; if your respawn point ends up outside the new area, set it again.
 [*] [b]Only upward[/b]: only to a higher tier, never the same or a lower one; it uses one new deed, and your old deed is not refunded.
 [*] [b]Slots[/b]: after upgrading, the safehouse counts against the new tier's slots (free or paid, by the new tier), and the old tier's slot frees up; without a slot in the new tier you can't upgrade.
 [*] [b]Not a redraw[/b]: it doesn't count as a redraw and ignores the redraw time limit; taken-over safehouses can be upgraded too.
@@ -234,11 +231,14 @@ Admins can draw two kinds of zones in the admin panel:
 [/list]
 [h3]Abandon a safehouse[/h3]
 [list]
-[*] [b]How[/b]: press "Abandon safehouse..." at the bottom of the manager's Overview; the first line of the confirmation shows the name, number, tier and top-left corner, so check it's the right one before confirming.
+[*] [b]How[/b]: press "Abandon safehouse..." at the bottom of the manager's Overview, and check it's the right one before confirming.
 [*] [b]The deed isn't returned[/b]: if you just drew the wrong area, use "Redraw" while it's still available.
 [/list]
 === 🧰 Sharing and permissions
-{{img:06-share-en.jpg}}
+{{img:blocked.gif}}
+[i]Someone you haven't shared with stops at the edge and can't come in.[/i]
+{{img:enter.gif}}
+[i]Once you share it, the same player walks right in.[/i]
 Select a safehouse in the manager window and open "Members & sharing". To add someone new: pick permissions first, then press "Share with player" or "Share with faction".
 [table]
 [tr][th]Permission[/th][th]Allows[/th][/tr]
@@ -254,55 +254,54 @@ Select a safehouse in the manager window and open "Members & sharing". To add so
 [h3]Invite and Manage[/h3]
 [list]
 [*] [b]Individual players only[/b]: faction shares go up to Remote take.
-[*] [b]Invite[/b]: can only grant permissions the inviter has, and can't change or remove existing members.
-[*] [b]Manage[/b]: can only add or remove permissions they have themselves, and can't grant Manage; the member's other permissions stay.
+[*] [b]Invite[/b]: can only add players who can't enter yet, with regular permissions the inviter also has; can't grant Invite or Manage, or change or remove existing members.
+[*] [b]Manage[/b]: can add or remove Invite and regular permissions they also have, and the member's other permissions stay; can't grant Manage, or change themselves or others with Manage.
+[*] [b]Owner[/b]: can change every member's permissions.
 [*] [b]Changing an existing member[/b]: ask the owner or someone with Manage.
 [/list]
 [h3]Changing members, several at once[/h3]
+{{img:share-en.gif}}
+[i]Click a member and change permissions; the top right of the card lists what this adds and removes.[/i]
 [list]
-[*] [b]One member[/b]: click their row and the permissions switch to what they have now; change them and press "Save changes". Only the permissions you clicked change.
+[*] [b]One member[/b]: click their row, change the permissions and press "Save changes". Only the permissions you clicked change.
 [*] [b]Several members[/b]: tick the box at the start of each row, or Ctrl+click; Shift+click picks a range and Ctrl+A selects everyone; Esc or "Clear selection" clears it. On a controller: D-pad to move, A to tick, B to clear.
-[*] [b]Edit card[/b]: while someone is picked, an edit card stays at the bottom of the page, and its heading lists the permissions this change adds and removes; apply is on the left, "Stop sharing..." on the right.
 [*] [b]Changing them together[/b]: with two or more picked, each permission shows how many have it (for example "Use appliances 2/3"); click it to cycle through give to all, remove from all, no change. "Apply to N players..." first lists who each change applies to and asks you to confirm.
 [*] [b]Stopping a share[/b]: pick the players and press "Stop sharing..."; after you confirm, they lose every permission in this safehouse. The faction row's "Stop" also asks first. If the safehouse is also shared with a faction, the confirmation notes that anyone still in that faction keeps the faction's permissions.
 [*] [b]Typing someone already on the list[/b]: "Share with player" picks their row instead of replacing their permissions.
-[*] [b]Rows you can't change[/b]: yourself and others with Manage can't be ticked and show a lock instead of the box; hover the row to see why. When the permissions are cut off, hover the row to see them all.
+[*] [b]Rows you can't change[/b]: if you aren't the owner, yourself and others with Manage can't be ticked; hover the row to see why.
 [/list]
 [h3]Entering a player name[/h3]
 [list]
 [*] [b]Suggestions[/b]: online players and people you've shared with, matching any part of the name regardless of case; click one to fill it in.
 [*] [b]Offline players[/b]: only appear once you type the full name (case-sensitive); you can't list every player on the server by keyword.
 [*] [b]The server must know them[/b]: online, recorded on login since the upgrade or listed in the old server roster, given a personal tier 1 free slot count by an admin, or already an owner or member of some safehouse.
-[*] [b]Player limit[/b]: up to 8 players per safehouse by default (admins can set 0–32).
+[*] [b]Player limit[/b]: up to 8 individually shared players per safehouse by default (admins can set 0–32); faction shares are counted separately.
 [/list]
 [h3]Faction sharing[/h3]
 [list]
 [*] [b]Who[/b]: the faction the owner is in now; the server must allow faction sharing (on by default).
+[*] [b]Who can do it[/b]: only the owner can share with the faction or resume it; members with Manage can stop it.
+[*] [b]Faction size[/b]: if the faction has more than 64 people, leader included, nobody in it is added.
 [*] [b]Auto-pause[/b]: if the faction disbands, its leader changes or the owner leaves it, the faction share pauses and anyone who only had access through the faction is removed.
-[*] [b]Resume[/b]: the owner presses "Resume sharing" on "Members & sharing".
+[*] [b]Resume[/b]: while a faction with the same name exists and the owner is in it, the owner presses "Resume sharing" on "Members & sharing".
 [/list]
 [h3]If it's shared with you[/h3]
 [list]
 [*] [b]Where[/b]: "Shared with me" in the manager window.
-[*] [b]Leaving[/b]: press "Leave safehouse..."; the owner has to share it with you again before you can come back. If it's also shared with a faction you're still in, you keep the faction's permissions after leaving.
+[*] [b]Leaving[/b]: press "Leave safehouse..."; the owner, or a member who can invite you, has to share it with you again before you can come back. If it's also shared with a faction you're still in, you keep the faction's permissions after leaving.
 [*] [b]Missing a permission[/b]: anything you aren't allowed to do is blocked, and a message tells you which permission is missing.
 [/list]
 {{img:07-denied-en.jpg}}
 === 🧰 Safehouse Manager window
+{{img:01-overview-en.jpg}}
 [list]
 [*] [b]Open it[/b]: the [b]Safehouse Manager[/b] button in the User Panel, or the family toolbar.
-[*] [b]Two lists[/b]: "Mine" and "Shared with me"; with many safehouses the list just scrolls.
-[*] [b]Second line in the list[/b]: in "Mine", the status is followed by the slot that safehouse uses: a free or paid slot with its tier, or "Migrated safehouse" for taken-over ones.
-[*] [b]Three tabs per safehouse[/b]: "Overview", "Members & sharing", "Land rules".
-[*] [b]Overview[/b]: a status card at the top says the current state and what to do next, with "Details" inside it; below are the basics in two columns (role, location, deed, slot, created, how many it's shared with); idle release, respawn point and area each get a row with their button on it; "Abandon safehouse..." / "Leave safehouse..." sit below the last divider.
-[*] [b]What you can do[/b]: "Rename" (1–40 characters), check the status, manage sharing, "Set as respawn point", "Redraw", "Upgrade with deed" (see "Upgrade with deed"), "Abandon safehouse...".
-[*] [b]Top buttons[/b]: "Create safehouse" is first and the only primary button, then "Slots", "Indoor check" and "Admin" (only with the permission); refresh is an icon on the far right. "Find items" sits next to the safehouse name (see "Item search").
-[*] [b]Idle release[/b]: the "Idle release" row on Overview shows how long is left; see "Idle release and insurance".
-[*] [b]After creating[/b]: the window opens on the new safehouse.
-[*] [b]Small window or large font[/b]: the window grows taller to fit.
+[*] [b]What you can do[/b]: "Rename" (1–40 characters), check the status, manage sharing, "Find items", "Set as respawn point", "Redraw", "Upgrade with deed" (see "Upgrade with deed"), "Abandon safehouse...".
 [*] [b]Vanilla UI[/b]: the vanilla claim-safehouse right-click option is removed; the vanilla safehouse window opens this manager for this mod's safehouses.
 [/list]
 [h3]Show ranges on the ground[/h3]
+{{img:fill.gif}}
+[i]Only the edges are drawn by default; turn on "Fill areas" (off by default) to color the whole area. Cyan is your own safehouse, red is a no-build zone.[/i]
 A switch under the list (on by default) marks the safehouses and admin zones near you on the ground:
 [table]
 [tr][th]Kind[/th][th]Color[/th][th]Who sees it[/th][/tr]
@@ -314,9 +313,7 @@ A switch under the list (on by default) marks the safehouses and admin zones nea
 [tr][td]Road-exempt zones[/td][td]Dashed white (dashed dark gray on the "darker tiles" below)[/td][td]Always[/td][/tr]
 [/table]
 [list]
-[*] [b]Same color everywhere[/b]: grass and asphalt show the same color, and the swatch next to each switch is what you see on the ground.
-[*] [b]Darker tiles[/b]: near characters, and where a building would hide it, the color is tinted into the floor and looks darker; characters still stand on it and buildings still cover it.
-[*] [b]Fill areas[/b]: only the edges are drawn by default; with "Fill areas" on (off by default) the whole area gets a darker color and the edge is drawn in a brighter one.
+[*] [b]Darker tiles[/b]: near characters, and where a building would hide it, the color looks darker; it isn't a different kind of area.
 [*] [b]Overlaps[/b]: where a safehouse and a no-build zone overlap, the safehouse's color is shown.
 [*] [b]Per kind[/b]: each of the six kinds can be turned on or off.
 [*] [b]Stays on[/b]: after you close the window and next time you play; also switchable on the Mods page in Options.
@@ -349,27 +346,28 @@ Find out whether a house you built counts as indoors on a multiplayer server (wa
 [*] [b]Result[/b]: counts as indoors, gap in the walls, roof isn't finished, only part of it has a roof, only under a roof, or outdoors.
 [*] [b]What counts[/b]: the room must be closed in on all sides (walls, door frames, window frames and fences all count, even with a door in a door frame left open or the glass removed; a house garage door only counts while it's closed; a pillar on a tile stops the west-side wall of that tile from counting), and every tile needs a floor on the level right above. With one roof tile missing, body temperature and wind chill follow the outdoors for the whole room.
 [/list]
-{{img:12-indoor-gap-en.jpg}}
+{{img:indoor.gif}}
+[i]A missing wall is marked as a bright red wall, and the mark goes away once you build it.[/i]
 [list]
-[*] [b]Finding the cause[/b]: it lists the missing wall and roof tiles and how far away they are; when a door sits in the gap, the row says "Open door" (close it, then press "Check again") or "Door that isn't a wall" (a door that never counts as a wall even when closed, such as a gate or a two-story door: add a wall or door frame inside it; with Knox Pass 0.8.0 or later, its two-story doors and gates can also have "Counts as indoors" ticked on the reader), and when the tile has a pillar it says "Wall with a pillar" (remove the pillar), instead of asking you to build a wall. With "Mark the spots on the ground" on, the floor of the area that was checked turns slightly darker, missing roof tiles turn the floor red and missing walls show as a bright red wall.
-[*] [b]Automatic wall corners[/b]: when two walls meet at a corner, the game adds a corner piece on the tile just outside the corner; if you later build a wall on that tile, the corner piece stops the game from counting it. The server removes these leftover corner pieces (when the wall is built, or when someone runs the indoor check there); the row says "Automatic wall corner" and the window checks again by itself. Pillars you built yourself are never removed.
-[*] [b]Opening and closing doors[/b]: the game doesn't recheck doors all the time. When you open or close a door from the vanilla right-click menu, the game keeps what it recorded the last time it checked that tile (for example, a door opened by Knox Pass and then closed from the right-click menu is still recorded as a gap). When you run the indoor check and the server finds a closed door the game still records as a gap, it has the game recheck those tiles on the spot: the row says "Outdated door record", and the window checks again by itself a second or so later. The other way round (a door opened from the right-click menu that the game still records as a wall) is left as it is, and the room keeps counting as indoors.
-[*] [b]The same building[/b]: the other rooms are listed too; click one to look at it. On the same floor it follows the connected roof, and up and down it follows the floors, so every floor is checked; with more than one floor, each row says which floor, and the marks on the ground move to the floor of the room you're looking at. A flat roof with nothing built on top doesn't count as a floor; a roof that sticks out past the walls, or a porch, shows as "Under the eaves".
+[*] [b]Finding the cause[/b]: it lists the missing wall and roof tiles and how far away they are; when a door sits in the gap, the row says "Open door" (close it, then press "Check again") or "Door that isn't a wall" (a door that never counts as a wall even when closed, such as a gate or a two-story door: add a wall or door frame inside it; with Knox Pass 0.8.0 or later, its two-story doors and gates can also have "Counts as indoors" ticked on the reader), and when the tile has a pillar it says "Wall with a pillar" (remove the pillar), instead of asking you to build a wall. With "Mark the spots on the ground" on, missing roof tiles also turn the floor red.
+[*] [b]Automatic wall corner[/b]: the corner piece the game adds where two walls meet can stop a wall you later build on that tile from counting. The server removes these leftover corner pieces (when the wall is built, or when someone runs the indoor check there); pillars you built yourself are never removed.
+[*] [b]Outdated door record[/b]: a door is closed, but the game still treats it as a gap (for example, opened by Knox Pass and then closed from the right-click menu). Run the indoor check once and the server fixes it on the spot; the window checks again by itself a second or so later. The other way round, a door opened from the right-click menu that the game still treats as a wall is left as it is, and the room keeps counting as indoors.
+[*] [b]The same building[/b]: the other rooms on every floor are listed too; click one to look at it. A flat roof with nothing built on top doesn't count as a floor; a roof that sticks out past the walls, or a porch, shows as "Under the eaves".
 [*] [b]Rechecks by itself[/b]: while the window is open, it checks again when walls or floors nearby change; once you close it, nothing is checked in the background.
 [*] [b]Limits[/b]: only tiles within 40 tiles of you; up to 12 rooms per building, and for a very large building only the part nearest the checked spot; the map's own buildings count the vanilla way; self-built rooms underground never count as indoors.
 [/list]
 === 🧰 Item search
 {{img:13-storage-en.jpg}}
-Pick a safehouse in the manager window and press "Find items" next to its name to list what is in every container of that safehouse.
+Pick a safehouse in the manager window and press "Find items" next to its name to list what is in that safehouse's containers. The button isn't there when the admin turns item search off.
 [list]
-[*] [b]Where it looks[/b]: furniture containers, bags inside containers (one level deep), items on the floor and vehicles parked inside the area; items with the same name share one row. Locked containers (code lock, or a padlock you have no key for) and locked vehicles aren't listed; the panel only says how many there are.
+[*] [b]Where it looks[/b]: furniture containers, bags inside containers (one level deep), items on the floor (for a bag on the floor, only the bag itself) and vehicles parked inside the area; items with the same name share one row.
+[*] [b]What isn't listed[/b]: locked containers (code lock, or a padlock you have no key for), and vehicles whose doors or trunk are locked when you don't have the car key; the panel only says how many there are. Containers nobody has opened yet have to be opened before their contents show up.
 [*] [b]Finding things[/b]: search by name, filter by category and floor, sort by name, count or distance; click a row to see where it is, on which floor and how many tiles away.
-[*] [b]List or grid[/b]: the List / Grid switch right of the search box shows the items as a grid of icons, one tile per item with its count, how many places it is in (or its floor, when there is only one) and how many tiles away; hover a tile to read a name that was cut short. Click a tile to pick it, and the nearest place is picked for you; when the item is in several places, they are shown as cards right under the grid, the picked one with a gold frame, and clicking another card picks that one instead. Your last choice is remembered (a list the first time), and the mod options page can switch it too.
-[*] [b]Guiding[/b]: pick a place and press "Guide me there" to get an on-screen arrow; on the same floor a ring is drawn on the ground, on another floor the arrow turns into a stairs icon. A second arrow circles your character and always points at the target, so you can see the way even when the target is off screen or behind a window. When you reach it, the loot window switches to that container. Guiding goes on after you close the panel, for up to 10 minutes, or until you press "Stop guiding".
-[*] [b]Walk there[/b]: pick a place and press "Walk there", and your character walks next to the container by itself while the arrow stays on; when it gets there, the loot window switches to that container. It takes the stairs and opens closed doors; for vehicles it walks to that storage spot. A locked door, a closed window or no way through stops it: the panel says why, and the arrow stays so you can walk there yourself. Moving or cancelling stops it. It walks the way vanilla does when you click furniture: no running, and it does not go around zombies.
-[*] [b]Taking next to a container[/b]: when you stand next to the container (the same distance at which the loot window lists it), press "Take...", enter how many (up to 50 at a time), and the items move into your inventory one by one with the normal vanilla transfer; moving interrupts it, and what you already took stays with you. This works with any admin setting and without the "Remote take" permission. When you are too far away, the button is greyed out with "Stand next to the container to take items." For a bag inside a container, take the bag out first.
+[*] [b]List or grid[/b]: switch right of the search box; your last choice is remembered. In the grid, clicking a tile picks the nearest place for you; when the item is in several places, click a card below to pick another.
+[*] [b]Guiding[/b]: pick a place and press "Guide me there" to get an on-screen arrow; on another floor it turns into a stairs icon. When you reach it, the loot window switches to that container. Guiding goes on after you close the panel, for up to 10 minutes, or until you press "Stop guiding".
+[*] [b]Walk there[/b]: pick a place and press "Walk there", and your character walks next to the container by itself, taking the stairs and opening closed doors; for vehicles it walks to that storage spot. A locked door, a closed window or no way through stops it: the panel says why, and the arrow stays so you can walk there yourself. Moving or cancelling stops it. No running, and it does not go around zombies.
+[*] [b]Taking next to a container[/b]: when you stand next to the container (the same distance at which the loot window lists it), press "Take...", enter how many (up to 50 at a time), and the items move into your inventory one by one with the normal vanilla transfer; moving interrupts it, and what you already took stays with you. This works whenever the server allows item search, without the "Remote take" permission. When you are too far away, the button is greyed out with "Stand next to the container to take items." For a bag inside a container, take the bag out first.
 [*] [b]What it can see[/b]: only places your game has loaded (about 50–80 tiles around you, more on bigger screens); for places too far away the panel says how many tiles were not loaded, so walk closer and press "Rescan".
-[*] [b]Performance[/b]: searching and guiding run in your own game and never ask the server; with the panel closed nothing runs, and opening it scans once, spread over several frames.
 [*] [b]Hotkey[/b]: in the game options' key bindings, the "Safehouse" group lets you bind a key to "Toggle item search" (unbound by default). Press it inside your own safehouse or one shared with you to open that safehouse's item search, and press it again to close it; outside a safehouse, it opens your only safehouse's search if you have one, otherwise the manager window. When you apply options from the main menu, keep this mod ticked in the main menu's mod list, or the game clears this key binding.
 [/list]
 [h3]Remote take[/h3]
@@ -406,15 +404,12 @@ Default prices (set per tier by admins):
 [h3]Slots window[/h3]
 {{img:08-slots-en.jpg}}
 [list]
-[*] [b]Open it[/b]: "Slots" in the manager window; when you're out of slots and the tier can still be bought or rented, "Get a slot" in the create panel opens it with that tier selected.
-[*] [b]One card per tier[/b]: the card heading shows the tier, how many safehouses you have and the maximum, with the tier's max area on the right; the next line shows the free, bought and rented slots used and their limits; with paid slots to spare, it says how many more you can build.
-[*] [b]Buy and rent[/b]: prices on the left, the "Buy" and "Rent" buttons on the right; the buttons are disabled at the limit, with "This tier is at its limit: you can't buy or rent more." underneath.
-[*] [b]Payment results[/b]: shown under the tier you paid for, both while working and when done; a notification also pops up once the payment has a result.
+[*] [b]Open it[/b]: "Slots" in the manager window, or "Get a slot" in the create panel when you're out of slots.
+[*] [b]At the limit[/b]: "Buy" and "Rent" are disabled.
+[*] [b]Leases[/b]: renew one or toggle "Auto-renew" in that tier's card. Leases aren't tied to a specific safehouse; see "When a lease ends".
+[*] [b]A lease doesn't load[/b]: read the reason on that tier's card and press "Retry".
 [*] [b]Terms changed[/b]: if the owner changes the period length right as you confirm "Rent" or "Renew", you aren't charged on the new terms; the window stops, says the terms changed, and asks you to review them before paying.
-[*] [b]Leases[/b]: tiers with leases list every lease right inside the card, where you can renew it or toggle "Auto-renew"; if one tier's leases can't be read, only that tier shows why, with "Retry". The last line reads "Leases are not tied to a specific safehouse. When a lease ends and this tier has fewer paid slots than safehouses using them, the newest one is kept and stays protected. It comes back once you have a slot for it again; protection ends and it is released only when the keep period runs out."
 [*] [b]Auto-renew offer after renting[/b]: when the server allows auto-renew, a successful rental payment asks right away whether to turn on "Auto-renew"; press "Turn on auto-renew". If you pick "Not now", you can still turn it on any time.
-[*] [b]Nothing to show[/b]: it says "This server offers no slots."
-[*] [b]Live updates[/b]: after a payment, renewal, expiry, creating or abandoning a safehouse, or an admin changing slot numbers, an open slots window and create panel update themselves.
 [/list]
 [h3]When a lease ends[/h3]
 [list]
@@ -444,17 +439,14 @@ Safehouses nobody comes back to for too long are released automatically, freeing
 [*] [b]Visits[/b]: the countdown starts over whenever the owner or anyone on the share list (including faction members it's shared with) steps into the area; the game records this about every 20 seconds.
 [*] [b]Being online isn't enough[/b]: if you're online but don't go back, the countdown keeps running.
 [*] [b]Release[/b]: after 14 days without a visit by default, it's released like an abandon, and the deed isn't returned.
-[*] [b]Bought-slot safehouses[/b]: 30 days by default.
+[*] [b]Bought-slot safehouses[/b]: 30 days by default (0 = never released); if it's set shorter than the regular limit, the regular limit applies.
 [*] [b]Rented-slot safehouses[/b]: follow their lease and are never released for being idle.
+[*] [b]Which ones paid slots protect[/b]: slots aren't tied to one safehouse. Among an owner's safehouses of the same tier, they go to the ones left unvisited the longest: rented slots first, then bought ones.
 [*] [b]Time that doesn't count[/b]: server downtime, and time the server is paused with nobody online.
 [*] [b]After the update[/b]: existing safehouses get the full limit, counted from the server's first start after the update.
 [*] [b]Losing paid protection[/b]: when a lease ends, a slot is refunded or Economy is removed from the server, that safehouse gets the full limit from that moment.
 [*] [b]Admin shortens the limit[/b]: you still get at least the new limit from that moment, so nothing is released right away.
-[/list]
-[h3]How long is left[/h3]
-[list]
-[*] [b]Overview[/b]: the "Idle release" row in the manager window shows the countdown, in a warning color under 1 day.
-[*] [b]Rules[/b]: hover the row to see this safehouse's limit and the rules.
+[*] [b]How long is left[/b]: see the "Idle release" row on the manager's Overview; hover it for this safehouse's rules.
 [/list]
 [h3]Idle-release insurance (needs Economy)[/h3]
 Players who can't log in for a while can pay to keep their safehouse longer.
@@ -470,7 +462,6 @@ Players who can't log in for a while can pay to keep their safehouse longer.
 [*] [b]Rented-slot safehouses[/b]: don't need insurance and have no button.
 [*] [b]Not sold by default[/b]: admins turn on "Sell idle-release insurance" on the Rules tab.
 [*] [b]Refunds[/b]: an admin refund takes back the whole purchase.
-[*] [b]Upgrading with a deed[/b]: insurance is bought per tier, so insurance for the old tier doesn't move to the new one.
 [/list]
 Default insurance per day (set per tier by admins on the Paid slots tab):
 [table]
@@ -506,10 +497,11 @@ The admin panel reminds you if these differ; nothing is disabled.
 [tr][td]ChatStreams[/td][td]Remove sh[/td][td]Vanilla safehouse chat members don't follow this mod's sharing; factions can use /faction chat[/td][/tr]
 [/table]
 [h3]Fixing it in game[/h3]
-{{img:09-admin-rules-en.jpg}}
 [list]
-[*] [b]Status table[/b]: the admin panel's Status tab lists mismatched options as Setting / Current / Suggested / Why; when a required setting is off, the Status tab is marked "(!)". The top of the Rules tab keeps just one line with the check result and "View status".
-[*] [b]"Fix server settings"[/b]: admins whose account can change server settings fix every required setting in one press.
+[*] [b]Where to look[/b]: the admin panel's Status tab lists mismatched options with the suggested value and the reason; when a required setting is off, the tab is marked "(!)".
+[*] [b]"Fix server settings"[/b]: only shown when there's something it can fix and your account can change server settings; press it and confirm to fix every required setting.
+[*] [b]What the button can't fix[/b]: problems with the sandbox file, safehouse data, duplicated data in the two locations or zones.json; follow the message on the Status tab.
+[*] [b]Waiting for takeover[/b]: restart the server after fixing things, so old safehouses can be taken over.
 [*] [b]"Apply"[/b]: one per suggested row; SaveWorldEveryMinutes is set to 10, and ChatStreams only loses sh, other channels stay.
 [*] [b]How it's done[/b]: after you confirm, the game's /changeoption sets it and /reloadoptions applies it for all players, the same as editing in the vanilla server settings window.
 [*] [b]Note[/b]: the server rewrites its settings file with the values in effect, so edits made directly to the file while it runs, and not reloaded yet, are overwritten.
@@ -520,30 +512,38 @@ The admin panel reminds you if these differ; nothing is disabled.
 [*] [b]Who can open it[/b]: roles with the vanilla "set up safehouses" capability (CanSetupSafehouses).
 [*] [b]Open it[/b]: the "Admin" button in the Safehouse Manager window.
 [*] [b]Apply[/b]: press "Apply changes"; changes are written to the server's sandbox settings at once and synced to online players.
-[*] [b]Unapplied changes[/b]: when the Rules, Deeds, Exclusions or Paid slots tab has changes not applied yet, its tab gets a "·" and the bottom bar says "Unapplied changes: N"; pressing "Reload" then asks first before discarding them.
-[*] [b]Window size[/b]: drag the bottom-right corner to resize.
+[*] [b]Unapplied changes[/b]: the tab gets a "·"; pressing "Reload" then asks first before discarding them.
 [/list]
 [h3]Seven tabs[/h3]
+{{img:09-admin-rules-en.jpg}}
+[i]The Rules tab: creating, sharing, release, zombies and more.[/i]
 {{img:10-admin-deeds-en.jpg}}
+[i]The Deeds tab: size, crafting and slots for each tier.[/i]
 [list]
 [*] [b]Status[/b]: the server settings check, "Fix server settings" and the per-row "Apply" for suggestions, takeover results, and safehouses needing attention.
-[*] [b]Rules[/b]: split into cards (spacing and size, sharing and keeping, idle release, ground display, item search, zombies), in two columns when the panel is wide enough. It covers creation mode, gap, max pieces, share limit, keep days, idle release days and "Sell idle-release insurance", faction sharing, redraw time and count, which other safehouses players see on the ground, item search (Off / Guide only / Remote take, plus how many tiles outside the safehouse remote take still works), "No zombie spawns inside safehouses", and "Clear zombies inside safehouses while someone is home" with its "wait after creation (hours)".
+[*] [b]Rules[/b]: creation mode, gaps and pieces, sharing and keeping, idle release and insurance sales, redraws, ground display, item search and zombies; ranges and defaults are in "Sandbox options and defaults".
 [*] [b]Deeds[/b]: only enabled tiers, with "Add tier N" / "Remove tier N" below the table (up to 8 tiers; takes effect on "Apply changes").
 [list]
 [*] The master "Deeds drop as loot" switch; the loot column is greyed out while it's off.
-[*] Each tier's max area (with its "same as" size, updating as you type), outline limit and loot chance. With Avoid roads on, an outline over 96 shows a warning under that row, and the reason and what to do appear under the table (the free-mode outline on the Rules tab too).
+[*] Each tier's max area, outline limit and loot chance. With Avoid roads on, an outline over 96 shows a warning (the free-mode outline on the Rules tab too); see the outline limit in "Deeds" for the reason.
 [*] Crafting difficulty: hover the Crafting cell to preview the recipe.
 [*] The slot columns "Free", "Buy" and "Rent" take numbers (free safehouses per player, max bought, max rented at the same time); "Max/player" shows the three added together.
 [*] With a supported Economy, an extra "List in the Economy shop" button.
 [/list]
-[*] [b]Exclusions[/b]: roads, margin and road kinds; resource detection and categories (hidden without MiniMap, with a note that it needs the MiniMap mod); admin zones (no-build and road-exempt): "Manage zones" hides the panel and opens the zone window on the right side of the screen. The top line shows where zones.json is, when it was applied and how many zones there are. Each zone in the list is labeled with its kind in words (No-build / Road-exempt) and shows its top-left corner, outline and piece count; you can filter by All / No-build / Road-exempt, search names, press "Teleport" to go to its center (needs the teleport-to-coordinates permission; the row you teleported to says "Marked in yellow" and the zone is yellow on the ground) and "Delete" (asks first); safehouses already inside a zone are listed under it (they aren't removed, so the admin decides what to do). "Add zone" asks for the kind first, then opens the same area tool as creating a safehouse (drag or walk to two corners, add or cut pieces) or "Enter coordinates" (type two opposite corners of a piece and press "Add this piece", no need to walk there); name it and press "Save no-build zone" or "Save road-exempt zone"; saving or canceling brings you back to the zone window. Up to 100 zones of both kinds together; closing the zone window returns to the admin panel. You can also edit the file directly; see "Editing zones.json" below.
-[*] [b]Exclusions: new-character spawn points[/b]: the on/off switch and margin, and how many spawn points the server read; a warning if the server got no spawn point data at startup. Below that, the safehouses covering a protected zone (up to 50, with a count of the rest), each with its spawn point coordinates, "Teleport" (to the spawn point) and "Release…" (asks first).
+[*] [b]Exclusions[/b]: roads, margin and road kinds; resource detection and categories (only with MiniMap).
+[*] [b]Exclusions: admin zones[/b] (no-build and road-exempt): press "Manage zones" to open the zone window.
+[list]
+[*] "Add zone": pick the kind, then mark the area with the same tool as creating a safehouse, or use "Enter coordinates" (type two opposite corners of a piece and press "Add this piece", no need to walk there); name it and press "Save no-build zone" or "Save road-exempt zone". Up to 100 zones of both kinds together.
+[*] The list can be filtered by kind and searched by name; press "Teleport" to go to a zone's center (needs the teleport-to-coordinates permission) or "Delete". Safehouses already inside a zone are listed under it; they aren't removed, so the admin decides what to do.
+[*] The top line shows where zones.json is. You can also edit the file directly; see "Editing zones.json" in "Where data is stored".
+[/list]
+[*] [b]Exclusions: new-character spawn points[/b]: the on/off switch and margin; a warning if the server got no spawn point data at startup. Below that, the safehouses covering a protected zone (up to 50), each with "Teleport" (to the spawn point) and "Release…".
 [*] [b]Players[/b]: server-side paged search (50 per page); "Tier 1 free slots…" changes one player's tier 1 free slots (tier 1 only; leave it empty to use the server default), view, or release on their behalf (logged to the audit log).
 [*] [b]Vanilla safehouses[/b]: vanilla safehouses this mod doesn't manage; see "Vanilla safehouses" below.
 [*] [b]Paid slots[/b] (with Economy available): buy price, rent per period and insurance per day for each enabled tier, plus shared currency, period, grace, reminder and auto-renew.
 [list]
 [*] Only currencies enabled in the Economy are listed; you're warned if the current one gets disabled.
-[*] How many slots each player can buy or rent is set on the Deeds tab; this tab says "Whether a tier is sold, and how many slots each player can buy or rent, is set by Buy and Rent on the Deeds tab."
+[*] Whether a tier is sold, and how many slots each player can buy or rent, is set on the Deeds tab.
 [/list]
 [/list]
 [h3]Safehouses needing attention[/h3]
@@ -555,7 +555,7 @@ The admin panel reminds you if these differ; nothing is disabled.
 [h3]Vanilla safehouses[/h3]
 [list]
 [*] [b]Where[/b]: the admin panel's Vanilla safehouses tab lists the vanilla safehouses this mod doesn't manage (left over from the takeover, or created after this mod was installed).
-[*] [b]Each row shows[/b]: owner, member count, size, coordinates, how long nobody has gone in (server downtime counts here, unlike idle release), and where it came from; the ones past the idle release days are marked. Up to 20 are listed, longest unvisited first.
+[*] [b]How long nobody has gone in[/b]: server downtime counts here, unlike idle release; the ones past the idle release days are marked. Up to 20 are listed, longest unvisited first.
 [*] [b]"Teleport"[/b]: takes you to its center (needs the teleport-to-coordinates permission).
 [*] [b]"Release…"[/b]: removes that safehouse's protection; what's inside stays where it is, and it can't be undone.
 [*] [b]Notice[/b]: when new vanilla safehouses show up on the server, online admins get a notice in the top-right corner.
@@ -582,7 +582,7 @@ Everything is on the "Minidoracat Safehouse" sandbox page and can be set before 
 [tr][td]Redraw limit per safehouse[/td][td]5 (1–20)[/td][/tr]
 [tr][td]Keep lapsed safehouses[/td][td]7 days[/td][/tr]
 [tr][td]Release idle safehouses (days)[/td][td]14 (0 = never, bought-slot safehouses included)[/td][/tr]
-[tr][td]Release idle bought-slot safehouses (days)[/td][td]30 (if not longer than the free limit, the free limit applies)[/td][/tr]
+[tr][td]Release idle bought-slot safehouses (days)[/td][td]30 (0 = never; if not longer than the regular limit above, that one applies)[/td][/tr]
 [tr][td]Sell idle-release insurance (needs Economy)[/td][td]Off[/td][/tr]
 [tr][td]Avoid roads / Road margin[/td][td]On / 1 tile[/td][/tr]
 [tr][td]Ground that counts as road[/td][td]Main roads, streets and parking lots[/td][/tr]
@@ -604,10 +604,6 @@ Everything is on the "Minidoracat Safehouse" sandbox page and can be set before 
 [tr][td]Clear zombies inside safehouses while someone is home[/td][td]Off (dedicated servers only; what it does is in "Known limitations")[/td][/tr]
 [tr][td]Home clearing: wait after creation (hours)[/td][td]24 (0 = clear right after creation)[/td][/tr]
 [/table]
-[list]
-[*] [b]Max per player[/b]: a player's maximum for a tier is free + buyable + rentable; the "Max/player" column on the admin panel's Deeds tab works it out for you.
-[*] [b]Lowering buyable or rentable[/b]: only blocks new purchases; slots already bought or rented keep working and can still be renewed.
-[/list]
 [h3]Updating from an older version: set the slots again[/h3]
 [list]
 [*] [b]Old settings aren't carried over[/b]: the old ClaimsPerPlayer, Tier<N>Free, Tier<N>Buy, Tier<N>Rent and Tier<N>PerPlayer aren't moved to the new settings.
@@ -630,7 +626,7 @@ Each piece is a separate vanilla safehouse in the game, so a higher limit means:
 [*] Before removing it temporarily or downgrading, back up the server's <server name>_SandboxVars.lua.
 [/list]
 === ⚙️ Taking over existing safehouses
-If you install this mod mid-save, the safehouses already in the save (made by Better Safehouse, vanilla or other mods) are taken over automatically at server start: players don't wait, and admins don't review or edit files.
+The first time you add this mod, eligible safehouses already in the save (made by Better Safehouse, vanilla or other mods) are taken over automatically at server start, and admins don't have to review them one by one. Set the required options and remove Better Safehouse first (steps below); any that aren't taken over keep vanilla protection.
 [list]
 [*] [b]Only once[/b]: takeover happens only on servers that already had safehouses the first time this mod started; vanilla safehouses that appear later aren't taken over.
 [/list]
@@ -645,7 +641,7 @@ If you install this mod mid-save, the safehouses already in the save (made by Be
 [*] [b]Members[/b]: existing members (including Better Safehouse co-managers) become regular shares with Member, Use appliances, Move furniture, Build and Farm, without Invite or Manage; the owner can adjust them later.
 [*] [b]Slots[/b]: taken-over safehouses all count as tier 1 and use the owner's tier 1 free slots first; any beyond that are kept too and need no paid slots, but to build another tier 1 safehouse the owner needs a free slot to open up or a paid slot.
 [*] [b]Roads, resource sites and spawn points[/b]: old safehouses covering them are kept too; those covering a new-character spawn point are listed in the admin panel, and their owners can give that part up.
-[*] [b]Redraw[/b]: taken-over safehouses can't be redrawn (except to give up a spawn area).
+[*] [b]Redraw[/b]: taken-over safehouses don't have this button. To redraw one, upgrade it with a higher-tier deed; if it covers a spawn point, its owner can give that part up.
 [*] [b]Names[/b]: names over 40 characters are shortened.
 [*] [b]Respawn points[/b]: a vanilla or Better Safehouse "respawn in safehouse" tick becomes this mod's respawn point (the middle of that safehouse).
 [*] [b]Not carried over[/b]: safehouse chat.
@@ -674,11 +670,13 @@ These stay where they are as vanilla safehouses; this mod doesn't manage them or
 [/list]
 === ⚙️ Before removing this mod
 [list]
+[*] [b]Back up first[/b]: stop the server, then back up the world save, server settings file, mod list and both safehouse folders together.
 [*] [b]Deeds disappear[/b]: on the first load after removal, and they don't come back if you reinstall.
-[*] [b]Existing safehouses[/b]: stay in the world, members keep vanilla protection and can leave with the vanilla "Quit Safehouse".
-[*] [b]No one can manage them[/b]: the owner is this mod's service account, so only vanilla admin tools can handle them.
+[*] [b]Safehouses it created or took over[/b]: stay in the world, members keep vanilla protection and can leave with the vanilla "Quit Safehouse". The original owner is only a member now, so an admin has to manage them with vanilla tools.
+[*] [b]Vanilla safehouses it never took over[/b]: not affected.
+[*] [b]Going back to before the takeover[/b]: restore the whole backup you made before it; see "Rolling back" in "Taking over existing safehouses".
 [*] [b]SafeHouseRemovalTime[/b]: if you later set it above 0, vanilla deletes safehouses no member has entered for that many real-time hours.
-[*] [b]Back up the sandbox file[/b]: <server name>_SandboxVars.lua (see "Sandbox options and defaults").
+[*] [b]Back up the sandbox file too[/b]: this mod's settings are cleared from <server name>_SandboxVars.lua (see "Sandbox options and defaults").
 [/list]
 === ⚙️ Where data is stored
 Server-side data:
@@ -720,12 +718,11 @@ Server-side data:
 [*] [b]Multi-piece safehouses[/b]: each piece is a separate vanilla safehouse, so a removed player may first land in another piece and is moved out again within about 20 seconds; the higher the piece limit, the more often.
 [*] [b]Server crashes[/b]: changes since the last world save roll back to the save. A just-created safehouse is the exception: it's restored on restart with the area, name and tier it was created with (sharing added later must be set again); released ones aren't restored. If the server crashed within 3½ minutes of creating it, the deed may have gone back to the owner, so it's listed under "Claims needing attention" in the admin panel (marked CRASH_UNCONFIRMED) instead: ask the owner, then press "Release…" if they still have the deed, or "Rebind" it to the original owner if they don't.
 [*] [b]Crash after an upgrade[/b]: if the server crashes after an upgrade with a deed but before the world save, and the new deed was already confirmed as used, only the upgraded safehouse remains after restart; if not, the whole upgrade is rolled back, the old safehouse stays protected, and the audit log records UPGRADE_ROLLED_BACK (the deed should still be in the owner's inventory; if not, an admin should give it back). If two upgrades happen before a save and the server crashes before the second deed is confirmed as used, the safehouse goes back to the tier in the save and the deed used by the first upgrade is not refunded; that audit entry's confirmedTier says which tier to give back.
-[*] [b]Idle release counts visits, not logins[/b]: being online without going back doesn't reset the countdown; stepping into the area resets it within about 20 seconds.
 [*] [b]Server-wide limit[/b]: 256 safehouses (taken-over ones included).
-[*] [b]What item search can see[/b]: bags lying on the floor, corpses and what players carry are not listed, and bags inside containers are opened one level deep only. The game already sends the contents of nearby containers to every player, so the search reveals nothing new.
+[*] [b]What item search can see[/b]: what's inside bags on the floor, corpses and what players carry are not listed, and bags inside containers are opened one level deep only. The game already sends the contents of nearby containers to every player, so the search reveals nothing new.
 [*] [b]Road surfaces changed before this update[/b]: the server's road records only cover surfaces changed after this update; surfaces changed earlier aren't recorded and may not be judged as road, so admins can cover them with a no-build zone when needed.
 [/list]
-=== ⚠️ Known limitations (continued)
+=== ⚠️ Player identity, required versions and what's not included
 [h3]Player identity[/h3]
 [list]
 [*] [b]Login name[/b]: Multiplayer uses the primary player's original, case-sensitive server login. Changing Steam accounts does not change the safehouses, shares or slots for that login. Keep the entire private file when upgrading. Only the names from old bindings and transfer receipts are used for offline sharing.
@@ -749,25 +746,24 @@ Server-side data:
 [*] Adding new deed kinds in game (8 tiers max).
 [/list]
 === ❓ FAQ
-[h3]Why can't I create one in single player or on my own hosted server?[/h3]
+[h3]Does it work in single player or a co-op game I host?[/h3]
 [list]
-[*] This mod only supports dedicated multiplayer servers; elsewhere you'll see "Safehouse management only works on a dedicated server."
+[*] This mod only supports dedicated multiplayer servers; in single player you'll see "Safehouse management only works on a dedicated server."
 [/list]
 [h3]It keeps saying the area covers a road?[/h3]
 [list]
-[*] Main roads, streets and parking lots can't be claimed by default, nor anything within 1 tile outside the area.
-[*] Near a home and its detached garage or shed only main roads and parking lots block, so your driveway is fine.
-[*] Town roads cut land into small plots; large areas mostly fit in the countryside.
-[*] Tiles whose road surface players have changed count as the original road; gravel you pour on grass yourself is not road.
+[*] By default main roads, streets and parking lots can't be claimed, and none may be within 1 tile outside the area; your own driveway is usually fine, but go by the tiles marked red.
+[*] Look for the tiles marked red on the ground and move the area off them; large areas mostly fit in the countryside. How roads are judged is in "Roads and resource sites".
 [/list]
 [h3]I marked the wrong area?[/h3]
 [list]
-[*] Use "Redraw" within 30 minutes of creating it (per server settings); no extra deed is used.
-[*] After that, abandon and create a new one; abandoning doesn't refund the deed.
+[*] The owner presses "Redraw" on "Overview"; no extra deed is used. By default: within 30 minutes of creating it, up to 5 times.
+[*] Out of time or redraws? With a higher-tier deed you can redraw while upgrading. If that isn't possible, abandon it and create a new one; abandoning doesn't refund the deed.
 [/list]
 [h3]Want a higher-tier safehouse?[/h3]
 [list]
-[*] With a higher-tier deed in your inventory, press "Upgrade with deed" in the manager window: name, sharing list and respawn point carry over, so there's no need to abandon and rebuild. Your old deed is not refunded.
+[*] With a higher-tier deed in your inventory and an open slot in the new tier, press "Upgrade with deed" in the manager window; there's no need to abandon and rebuild. Your old deed is not refunded.
+[*] The name and sharing list carry over; if your respawn point ends up outside the new area, set it again.
 [/list]
 [h3]Sharing says the player isn't known?[/h3]
 [list]
@@ -786,9 +782,8 @@ Server-side data:
 [/list]
 [h3]Why are there zombies inside?[/h3]
 [list]
-[*] By default zombies still spawn inside as in vanilla. When the server turns on "No zombie spawns inside safehouses", zombies that appear inside are removed; ones that walk in from outside or corpses that get up are cleared only after that area reloads, and players who turn after death are never removed.
-[*] When the server turns on "Clear zombies inside safehouses while someone is home", zombies inside (ones that walk in included) are gone within about a second while the owner or a member is home; while nobody is home, zombies that walk in stay until someone comes home. Players who turn after death are never removed.
-[*] A safehouse that was just created, redrawn or upgraded with a deed starts home clearing only after the hours the server sets (default 24); until then zombies that walk in are not cleared even while someone is home. If "No zombie spawns inside safehouses" is on, new zombies are still removed.
+[*] They spawn inside by default, as in vanilla. Ask an admin to turn on "No zombie spawns inside safehouses" (stops new ones) and "Clear zombies inside safehouses while someone is home" (also clears ones that walk in), then press "Apply changes".
+[*] Still there with both on: after you create, redraw or upgrade a safehouse, home clearing starts 24 real-time hours later (the server can change this); players who turn after death are never removed. Every case is in "Known limitations".
 [/list]
 [h3]Others can open my doors?[/h3]
 [list]
@@ -796,7 +791,7 @@ Server-side data:
 [/list]
 [h3]Removed, then back inside?[/h3]
 [list]
-[*] Each piece of a multi-piece safehouse is a separate vanilla safehouse, so a removed player may land in another piece first and is moved out again within about 20 seconds.
+[*] When a safehouse has several pieces, a removed player may land in another piece first and is moved out again within about 20 seconds.
 [/list]
 [h3]Several outlines for one safehouse on the minimap, or an @MSH label?[/h3]
 [list]
@@ -804,7 +799,8 @@ Server-side data:
 [/list]
 [h3]Are safehouses kept if the server removes this mod?[/h3]
 [list]
-[*] Safehouses stay and members keep vanilla protection, but deeds disappear and no one can manage them in game.
+[*] Safehouses stay and members keep vanilla protection, but deeds disappear.
+[*] For safehouses this mod created or took over, the original owner is only a member and an admin has to handle them; vanilla safehouses it never took over aren't affected.
 [*] Read "Before removing this mod" first.
 [/list]
 === 💬 Feedback
