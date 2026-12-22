@@ -232,17 +232,44 @@ return function(T)
     end
     local ivy = T.player({ name = "ivy", x = 9005, y = 9005, items = { D1 } })
     rejects(ivy, { rects = { rect(9000, 9000, 10, 10) }, deedType = D1 }, "SERVER_FULL", "全服間數到頂", D1)
+    -- 預檢撞到全服上限：玩家不會再按建立，稽核沒有 DENY；每種原因每小時一行（卡 #484）
+    local function fullPreviews(code)
+        T.advance(1000)   -- 預檢每人 500 ms 一次
+        local r = T.cmd(ivy, "preview", { rects = { rect(9000, 9000, 10, 10) }, deedType = D1 })
+        local n, bad = 0, r == nil or r.pass
+        for _, line in ipairs(T.logs) do
+            if string.find(line, "^PREVIEW_FULL\tivy\t%-\t" .. code) then n = n + 1 end
+        end
+        return bad and -1 or n
+    end
+    check(fullPreviews("SERVER_FULL") == 1 and fullPreviews("SERVER_FULL") == 1, "預檢撞到全服間數：連著兩次只記一行")
+    T.advance(3600000)
+    check(fullPreviews("SERVER_FULL") == 2, "過一小時再記一行")
+    local names = MSH.LIMIT.NATIVE_NAMES
+    MSH.LIMIT.NATIVE_NAMES = 1
+    T.advance(3600000)
+    local both = T.cmd(ivy, "preview", { rects = { rect(9000, 9000, 10, 10) }, deedType = D1 })
+    local quota, lines = {}, { SERVER_FULL = 0, ROSTER_FULL = 0 }
+    for _, c in ipairs(both.checks) do if c.name == "quota" then quota[#quota + 1] = c.code end end
+    for _, line in ipairs(T.logs) do
+        local c = string.match(line, "^PREVIEW_FULL\tivy\t%-\t([A-Z_]+)")
+        if c then lines[c] = lines[c] + 1 end
+    end
+    check(#quota == 1 and quota[1] == "SERVER_FULL" and lines.SERVER_FULL == 3 and lines.ROSTER_FULL == 1,
+        "間數和名單同時滿：玩家看到一個原因，同一次預檢稽核兩個都記")
+    MSH.LIMIT.NATIVE_NAMES = names
     boot()
     fillTombs(6000)
     check(R.tombstoneCount() == MSH.LIMIT.TOMBSTONE_SOFT and recCount() == 0, "released 搬到 md.tombs、不留在 claims")
     ivy = T.player({ name = "ivy", x = 9005, y = 9005, items = { D1 } })
-    rejects(ivy, { rects = { rect(9000, 9000, 10, 10) }, deedType = D1 }, "SERVER_FULL", "tombstone 到軟上限", D1)
+    rejects(ivy, { rects = { rect(9000, 9000, 10, 10) }, deedType = D1 }, "RECORDS_FULL", "tombstone 到軟上限：和間數滿不同碼", D1)
+    check(fullPreviews("RECORDS_FULL") == 1, "預檢撞到釋出紀錄上限也記一行")
 
     -- 卡 #484／issue #3：清理只壓回「剛好等於」軟上限時，新建永遠被擋（到頂的判斷是 >=）
     MSH = T.boot({ keepGmd = true, keepFiles = true, keepHouses = true })
     R = MSH.Registry
     ivy = T.player({ name = "ivy", x = 9005, y = 9005, items = { D1 } })
-    rejects(ivy, { rects = { rect(9000, 9000, 10, 10) }, deedType = D1 }, "SERVER_FULL", "重開後、還沒清理：照樣到頂", D1)
+    rejects(ivy, { rects = { rect(9000, 9000, 10, 10) }, deedType = D1 }, "RECORDS_FULL", "重開後、還沒清理：照樣到頂", D1)
     T.advance(61000)
     T.tick(1)
     res = T.cmd(ivy, "create", { rects = { rect(9000, 9000, 10, 10) }, deedType = D1 })
@@ -645,8 +672,8 @@ return function(T)
     fillTombs(7000)
     nextR = R.md.nextClaimId
     res = T.cmd(ned, "redraw", { claimId = cur.claimId, rects = { rect(6001, 6000, 10, 10) }, expectedRevision = cur.revision })
-    check(res.code == "SERVER_FULL" and cur.lifecycle == "active" and R.md.nextClaimId == nextR,
-        "tombstone 到軟上限：重畫也回 SERVER_FULL")
+    check(res.code == "RECORDS_FULL" and cur.lifecycle == "active" and R.md.nextClaimId == nextR,
+        "tombstone 到軟上限：重畫也回 RECORDS_FULL")
 
     T.section("用地契升級（重新框選帶 deedType）：只能換更高級、扣新地契、沿用名單標題與建立時間")
     do

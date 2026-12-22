@@ -17,6 +17,7 @@ require "MinidoracatSafehouse/Health"
 require "MinidoracatSafehouse/Lifecycle"
 require "MinidoracatSafehouse/Server"
 require "MinidoracatSafehouse/Journal"
+require "MinidoracatSafehouse/Claims"
 
 local MSH = MinidoracatSafehouse
 local A = MSH.Admin or {}
@@ -68,6 +69,39 @@ function A.sandboxWatch()
     if #keys == 0 then return end
     MSH.Audit.write("SANDBOX_CHANGED", { actor = "SANDBOX", detail = table.concat(keys, ",") })
     A.pushSync(cur)
+end
+
+-- ===== 全服用量（卡 #484）=====
+
+-- registry 唯讀時回 nil：沒驗過的資料不解讀（tombs 可能不是表），而且復原唯讀的名單投影不快取、會一間一間重掃原生清單
+function A.usage()
+    local R = MSH.Registry
+    if not R.ready() then return nil end
+    return { CLAIMS = R.liveCount(), NAMES = MSH.Claims.rosterNames(nil), RECORDS = R.tombstoneCount() }
+end
+
+-- 每分鐘（排在 tombstoneGc 之後）：到 CAPACITY_WARN 和 100% 各寫一行稽核、各提示一次。沒有管理員在線就留到有人在線；
+-- 比門檻低 CAPACITY_REARM 個百分點才重新計（滿了又空一間、再滿，不會一直提示）。只記在記憶體，重開伺服器後會再提示一次
+A.CAPACITY_REARM = 5
+A.capacity = A.capacity or {}      -- id → { level＝已到的門檻, told＝已提示的門檻 }
+function A.capacityWatch()
+    local used = A.usage()
+    if used == nil then return end
+    for _, c in ipairs(MSH.CAPACITY) do
+        local n, limit = used[c.id], MSH.LIMIT[c.limit]
+        local pct = n * 100 / limit
+        local st = A.capacity[c.id] or { level = 0, told = 0 }
+        A.capacity[c.id] = st
+        local level = 0
+        for _, t in ipairs({ MSH.CAPACITY_WARN, 100 }) do
+            if pct >= t or (st.level >= t and pct > t - A.CAPACITY_REARM) then level = t end
+        end
+        if level > st.level then
+            MSH.Audit.write("CAPACITY", { code = c.id .. "_" .. level, detail = n .. "/" .. limit })
+        end
+        st.level, st.told = level, math.min(st.told, level)
+        if level > st.told and MSH.Audit.alertAdmins("CAPACITY_" .. c.id, n .. "," .. limit) > 0 then st.told = level end
+    end
 end
 
 local function exclusionStatus()
@@ -360,8 +394,9 @@ S.define("adminClaims", { kind = "query", admin = true, fields = {}, run = funct
                 candidates = rec.candidates }
         end
     end
-    return S.ok({ claims = rows, crash = MSH.Journal.status() })
+    return S.ok({ claims = rows, crash = MSH.Journal.status(), usage = A.usage() })
 end })
 
 S.hook("startup", "adminSandboxSeen", function() A.seen = Settings.snapshot() end)
 S.hook("minute", "sandboxWatch", function() A.sandboxWatch() end)
+S.hook("minute", "capacity", function() A.capacityWatch() end, 60)

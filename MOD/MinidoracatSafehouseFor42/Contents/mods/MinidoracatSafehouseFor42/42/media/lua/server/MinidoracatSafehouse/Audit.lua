@@ -67,15 +67,18 @@ function A.throttled(key, windowMs, event, f, now)
     return true
 end
 
--- 給在線管理員的提示（具 CanSetupSafehouses）；只送結果碼，客戶端照碼顯示（M3）
+-- 給在線管理員的提示（具 CanSetupSafehouses）；只送結果碼，客戶端照碼顯示（M3）。回傳送給了幾位
 function A.alertAdmins(code, detail)
-    if not (MSH.Srv and MSH.Srv.netUp) then return end   -- 開服前沒有管理員在線，getOnlinePlayers 會 NPE（Server.lua S.netUp）
+    local sent = 0
+    if not (MSH.Srv and MSH.Srv.netUp) then return sent end   -- 開服前沒有管理員在線，getOnlinePlayers 會 NPE（Server.lua S.netUp）
     local list = getOnlinePlayers and getOnlinePlayers() or nil
-    if list == nil then return end
+    if list == nil then return sent end
     for i = 0, list:size() - 1 do
         local p = list:get(i)
         if MSH.Srv.isAdmin(p) then
             sendServerCommand(p, MSH.MODULE, "alert", { code = code, detail = detail })
+            sent = sent + 1
         end
     end
+    return sent
 end

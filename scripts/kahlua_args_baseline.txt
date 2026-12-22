@@ -24,7 +24,6 @@
 4	client/MinidoracatSafehouse/AdminPanel.lua|planField|5~6|AP.planFieldW
 1	client/MinidoracatSafehouse/AdminPanel.lua|say|2<3
 10	client/MinidoracatSafehouse/AdminPanel.lua|send|3<4
-1	client/MinidoracatSafehouse/AdminPanel.lua|settingTable|6<7
 64	client/MinidoracatSafehouse/AdminPanel.lua|text|3<4
 1	client/MinidoracatSafehouse/AdminPanel.lua|ui|1<2
 1	client/MinidoracatSafehouse/Client.lua|get|1<2

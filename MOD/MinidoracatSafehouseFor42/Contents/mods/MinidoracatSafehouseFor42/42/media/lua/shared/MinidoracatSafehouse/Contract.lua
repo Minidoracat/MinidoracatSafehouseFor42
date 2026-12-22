@@ -60,6 +60,15 @@ MSH.LIMIT = {
     MAX_SHARES = 32,               -- 沙盒 MaxShares 的最大值；shareEdit／unshareMany 一次最多幾位（server Server.lua TYPES.users）
 }
 
+-- 全服用量的三項（卡 #484）：伺服器每分鐘看有沒有到提示門檻（server Admin.lua capacityWatch），管理員面板狀態頁列出來。
+-- limit＝LIMIT 的鍵；id 也是 adminClaims 回覆 usage 的鍵，以及提示碼 CAPACITY_<id>、翻譯鍵的結尾
+MSH.CAPACITY = {
+    { id = "CLAIMS", limit = "MAX_CLAIMS" },
+    { id = "NAMES", limit = "NATIVE_NAMES" },
+    { id = "RECORDS", limit = "TOMBSTONE_SOFT" },
+}
+MSH.CAPACITY_WARN = 90             -- 用量到這個百分比先提示一次，到 100 再一次
+
 -- 管理員畫的區域種類（server Zones.lua；zones.json 的 kind、zones／zonesSync／adminZones 每筆的 kind、adminAddZone 的 kind）：
 -- 禁建區擋建立；道路豁免區只豁免道路這一步。兩種共用 LIMIT.MAX_ZONES
 MSH.ZONE_KIND = { NOBUILD = "nobuild", ROADEXEMPT = "roadexempt" }
@@ -112,6 +121,8 @@ MSH.CODE = {
     TIER_DISABLED = "TIER_DISABLED", KIND_CLOSED = "KIND_CLOSED", TOO_BIG = "TOO_BIG",
     BAD_RECT = "BAD_RECT", BAD_SHAPE = "BAD_SHAPE", ONLINE_ID_COLLISION = "ONLINE_ID_COLLISION",
     QUOTA_FULL = "QUOTA_FULL", TIER_FULL = "TIER_FULL", SERVER_FULL = "SERVER_FULL",
+    -- SERVER_FULL＝全服間數；RECORDS_FULL＝釋出紀錄（tombstone）到軟上限，連重新框選、升級也擋（卡 #484）
+    RECORDS_FULL = "RECORDS_FULL",
     REGISTRY_FULL = "REGISTRY_FULL", ROSTER_FULL = "ROSTER_FULL", BAD_TITLE = "BAD_TITLE",
     OVERLAP = "OVERLAP", TOO_CLOSE = "TOO_CLOSE", OCCUPIED = "OCCUPIED",
     ROAD = "ROAD", ROAD_FILE = "ROAD_FILE", NOT_LOADED = "NOT_LOADED", NO_BUILD = "NO_BUILD",

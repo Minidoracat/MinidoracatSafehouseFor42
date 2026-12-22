@@ -370,11 +370,12 @@ end
 
 -- 伺服器給在線管理員的提示（Audit.alertAdmins：code、detail）：每個碼一句「發生什麼、到哪裡處理」，不認得的碼寫通用句。
 -- 區域設定檔的兩個碼 detail 是逗號分隔的數字：ZONES_FILE＝"錯誤碼" 或 "錯誤碼,行號"（有行號才寫第幾行；
--- MISSING＝檔案被刪，不算錯；MIGRATE＝zones.json 是遷移 zones.txt 失敗留下的說明：各有專屬的句子），ZONES_RELOADED＝"新增,刪除,修改"
+-- MISSING＝檔案被刪，不算錯；MIGRATE＝zones.json 是遷移 zones.txt 失敗留下的說明：各有專屬的句子），ZONES_RELOADED＝"新增,刪除,修改"；
+-- CAPACITY_<項目>＝"目前,上限"
 function C.alertText(code, detail)
     local key = "IGUI_MSH_Alert_" .. tostring(code)
     local text
-    if code == "ZONES_FILE" or code == "ZONES_RELOADED" then
+    if code == "ZONES_FILE" or code == "ZONES_RELOADED" or string.find(tostring(code), "^CAPACITY_") then
         local parts = {}
         for s in string.gmatch(tostring(detail or ""), "[^,]+") do parts[#parts + 1] = s end
         if code == "ZONES_FILE" and (parts[1] == "MISSING" or parts[1] == "MIGRATE") then

@@ -56,6 +56,114 @@ return function(T)
         "附 health 狀態與設定警告")
     check(type(res.resourceApi) == "boolean" and type(res.parkingApi) == "boolean", "附資源點與停車場資料來源狀態")
 
+    T.section("Admin：全服用量與到門檻的提示（卡 #484）")
+    do
+        MSH = T.boot()
+        boss = T.player({ name = "boss", admin = true, offline = true })
+        local limits = { MSH.LIMIT.MAX_CLAIMS, MSH.LIMIT.NATIVE_NAMES, MSH.LIMIT.TOMBSTONE_SOFT }
+        MSH.LIMIT.MAX_CLAIMS, MSH.LIMIT.NATIVE_NAMES, MSH.LIMIT.TOMBSTONE_SOFT = 20, 1000, 1000
+        local recs = {}
+        local function fill(n)   -- 補到（或釋出到）n 間
+            while #recs < n do
+                recs[#recs + 1] = mk(MSH, { x = 100 + #recs * 20, y = 100, w = 5, h = 5 }, "u" .. #recs, { noNative = true })
+            end
+            while #recs > n do MSH.Registry.markReleased(table.remove(recs), "RELEASED", T.now) end
+        end
+        local function minute()
+            T.advance(60000)
+            T.tick(1)
+        end
+        -- 提示送了幾則、稽核 CAPACITY 幾行
+        local function seen()
+            local n = 0
+            for _, m in ipairs(T.outbox.boss or {}) do
+                if m.command == "alert" and string.find(m.args.code, "^CAPACITY_") then n = n + 1 end
+            end
+            return n .. "," .. countLogs("CAPACITY")
+        end
+        fill(17)
+        minute()
+        check(seen() == "0,0", "17/20（85%）：不提示")
+        fill(18)
+        minute()
+        check(seen() == "0,1", "18/20（90%）沒有管理員在線：先寫稽核（實際 " .. seen() .. "）")
+        T.online[#T.online + 1] = boss
+        minute()
+        minute()
+        local a = T.outbox.boss[#T.outbox.boss]
+        check(seen() == "1,1" and a.args.code == "CAPACITY_CLAIMS" and a.args.detail == "18,20",
+            "管理員上線後補送一次、之後不再送（實際 " .. seen() .. "）")
+        fill(20)
+        minute()
+        minute()
+        check(seen() == "2,2", "到 100%：再提示一次")
+        fill(19)
+        minute()
+        fill(20)
+        minute()
+        check(seen() == "3,3", "（95%＝剛好低 5 個百分點：重新計，再滿會再提示）")
+        MSH.LIMIT.MAX_CLAIMS = 200
+        MSH.Admin.capacity = {}
+        fill(200)
+        minute()
+        for _ = 1, 3 do
+            fill(199)
+            minute()
+            fill(200)
+            minute()
+        end
+        check(seen() == "4,4", "199／200 來回三次：不重複提示（實際 " .. seen() .. "）")
+        fill(171)
+        minute()
+        fill(185)
+        minute()
+        check(seen() == "4,4", "降到 85.5% 再回 92.5%：90% 那次還沒重新計")
+        fill(170)
+        minute()
+        fill(185)
+        minute()
+        check(seen() == "5,5", "降到 85% 以下再回來：重新提示")
+        res = T.cmd(boss, "adminClaims", {})
+        check(res.usage.CLAIMS == 185 and res.usage.NAMES == 185 and res.usage.RECORDS == MSH.Registry.tombstoneCount()
+            and res.usage.RECORDS > 0, "管理員狀態附三項用量（名單照每間屋主與成員算）")
+        MSH.LIMIT.NATIVE_NAMES = 185
+        minute()
+        a = T.outbox.boss[#T.outbox.boss]
+        check(a.args.code == "CAPACITY_NAMES" and a.args.detail == "185,185" and seen() == "6,6", "名單總量各自計：到頂提示一次")
+        local tombs = MSH.Registry.tombstoneCount()
+        MSH.LIMIT.TOMBSTONE_SOFT = tombs
+        minute()
+        minute()
+        a = T.outbox.boss[#T.outbox.boss]
+        check(a.args.code == "CAPACITY_RECORDS" and a.args.detail == tombs .. "," .. tombs and seen() == "7,7",
+            "釋出紀錄在同一次開機內到頂：清不掉，提示一次")
+        -- 重開後第一分鐘：先清理再算用量，不會拿清掉之前的數字喊滿（minute hook 的順序）
+        MSH = T.boot({ keepGmd = true, keepFiles = true, keepHouses = true })
+        MSH.LIMIT.TOMBSTONE_SOFT = tombs
+        boss = T.player({ name = "boss", admin = true })
+        minute()
+        local levels = ""
+        for _, line in ipairs(T.logs) do levels = levels .. (string.match(line, "RECORDS_%d+") or "") end
+        a = T.outbox.boss[#T.outbox.boss]
+        check(levels == "RECORDS_90" and a.args.code == "CAPACITY_RECORDS" and a.args.detail == (tombs - 1) .. "," .. tombs,
+            "重開後先清理再提示：報清理後的筆數（實際 " .. levels .. " " .. tostring(a.args.detail) .. "）")
+        -- registry 讀不懂（schema 比程式新、tombs 壞掉）：用量不算，健檢與待處理清單照樣看得到
+        T.gmd[MSH.TAG].schemaVersion, T.gmd[MSH.TAG].tombs = 99, "?"
+        MSH = T.boot({ keepGmd = true, keepFiles = true })
+        boss = T.player({ name = "boss", admin = true })
+        res = T.cmd(boss, "adminOptions", {})
+        local claims = T.cmd(boss, "adminClaims", {})
+        minute()
+        check(res.ok and res.health.blocked and claims.ok and claims.usage == nil and countLogs("INTERNAL_ERROR") == 0
+            and countLogs("CAPACITY") == 0, "registry 唯讀：健檢照常回、不算用量、每分鐘的檢查不丟錯")
+        MSH.LIMIT.MAX_CLAIMS, MSH.LIMIT.NATIVE_NAMES, MSH.LIMIT.TOMBSTONE_SOFT = limits[1], limits[2], limits[3]
+        MSH = T.boot()
+        S = MSH.Srv
+        boss = T.player({ name = "boss", admin = true })
+        alice = T.player({ name = "alice" })
+        bob = T.player({ name = "bob" })
+    end
+
     T.section("Admin：沙盒寫回")
     res = T.cmd(boss, "adminSetOptions", { changes = { ClaimGap = 17, MaxShares = 3 } })
     check(res.code == "BAD_OPTION" and res.key == "ClaimGap" and res.reason == "OUT_OF_RANGE", "超出範圍：BAD_OPTION 帶鍵與原因")

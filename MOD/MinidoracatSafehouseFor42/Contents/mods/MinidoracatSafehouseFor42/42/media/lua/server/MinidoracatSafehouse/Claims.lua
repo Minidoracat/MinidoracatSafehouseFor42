@@ -170,11 +170,11 @@ function C.paidClaims(owner, cfg)
     return by, s
 end
 
--- 全服上限 → 免費名額 → 付費名額。付錢也解決不了（可買、可租都到上限）時回 TIER_FULL，免得客戶端顯示〔前往付費〕。
+-- 釋出紀錄 → 全服間數 → 免費名額 → 付費名額。付錢也解決不了（可買、可租都到上限）時回 TIER_FULL，免得客戶端顯示〔前往付費〕。
 -- 這一級每人最多幾間＝免費＋可買＋可租（使用者 2026-10-15）：沒有另外的間數上限，付費名額本身就封住了；
 -- 調低前已經買或租的名額照常可用。tombstone 軟上限重畫也要看：每次重畫都多一筆 tombstone（審查 HIGH：重畫洗滿 registry）
 function C.checkQuota(v)
-    if R.tombstoneCount() >= LIMIT.TOMBSTONE_SOFT then return CODE.SERVER_FULL end
+    if R.tombstoneCount() >= LIMIT.TOMBSTONE_SOFT then return CODE.RECORDS_FULL end
     if v.old and v.deedType == nil then return nil end
     -- 升級不多一間（舊屋同一筆交易放棄）：全服上限不看；名額照新等級算，舊屋在舊等級、不佔新等級的位
     if v.old == nil and R.liveCount() >= LIMIT.MAX_CLAIMS then return CODE.SERVER_FULL end
@@ -333,15 +333,20 @@ function C.draft(v, claimId)
     return rec
 end
 
--- registry 序列化大小與全部原生名單名字數（§4.2；每塊的原生各放一份名單，Native.nameCount）
+-- 全部 managed 原生名單的名字數（§4.2；每塊的原生各放一份名單，Native.nameCount）；skipId：不算這一間
+function C.rosterNames(skipId)
+    local n = 0
+    for _, r in ipairs(R.list()) do
+        if R.isLive(r) and r.claimId ~= skipId then n = n + N.nameCount(r) end
+    end
+    return n
+end
+
+-- registry 序列化大小與全部原生名單名字數
 function C.checkCapacity(v)
     local rec = C.draft(v, R.md.nextClaimId)
     if R.estimateBytes(rec) > LIMIT.REGISTRY_BYTES then return CODE.REGISTRY_FULL end
-    local names = N.nameCount(rec)
-    for _, r in ipairs(R.list()) do
-        if R.isLive(r) and r.claimId ~= v.skipId then names = names + N.nameCount(r) end
-    end
-    if names > LIMIT.NATIVE_NAMES then return CODE.ROSTER_FULL end
+    if N.nameCount(rec) + C.rosterNames(v.skipId) > LIMIT.NATIVE_NAMES then return CODE.ROSTER_FULL end
     return nil
 end
 
@@ -369,7 +374,10 @@ C.STEPS = {
     { name = "quota", fn = C.checkCapacity, needsTier = true },
 }
 
--- collect＝nil：第一個失敗就回 code, detail；collect＝陣列：全部跑完、每組一筆 { name, ok, code, ...detail }
+-- 全服到頂的結果碼：預檢沒過玩家就不會送出建立，稽核裡沒有 DENY，所以預檢撞到時每種原因每小時記一行（卡 #484）
+local SERVER_CAPS = { SERVER_FULL = true, RECORDS_FULL = true, ROSTER_FULL = true, REGISTRY_FULL = true }
+
+-- collect＝nil：第一個失敗就回 code, detail；collect＝陣列（預檢）：全部跑完、每組一筆 { name, ok, code, ...detail }
 function C.validate(v, collect)
     local byName = {}
     for _, s in ipairs(C.STEPS) do
@@ -385,6 +393,10 @@ function C.validate(v, collect)
                     e = { name = s.name, ok = true }
                     byName[s.name] = e
                     collect[#collect + 1] = e
+                end
+                -- 在合併成一組之前記：名額組有兩步，玩家只看到第一個原因，兩項上限同時滿時稽核要都有
+                if SERVER_CAPS[code or ""] then
+                    MSH.Audit.throttled("PREVIEW_FULL|" .. code, 3600000, "PREVIEW_FULL", { actor = v.who, code = code }, v.now)
                 end
                 if code and e.ok then
                     for k, x in pairs(detail or {}) do e[k] = x end
@@ -658,7 +670,7 @@ function C.rename(ctx)
     return S.ok({ claimId = rec.claimId, revision = rec.revision, title = title })
 end
 
--- 預檢：同一套檢查、不寫任何東西（不扣地契）；claimId＝預檢該屋的重新框選
+-- 預檢：同一套檢查，不改安全屋資料、不扣地契（撞到全服上限會記稽核）；claimId＝預檢該屋的重新框選
 function C.preview(ctx)
     local a = ctx.args
     local cfg = MSH.Settings.get()
@@ -672,7 +684,9 @@ function C.preview(ctx)
     local checks = {}
     C.validate(v, checks)
     local pass = true
-    for _, e in ipairs(checks) do pass = pass and e.ok end
+    for _, e in ipairs(checks) do
+        pass = pass and e.ok
+    end
     return S.ok({ pass = pass, checks = checks })
 end
 

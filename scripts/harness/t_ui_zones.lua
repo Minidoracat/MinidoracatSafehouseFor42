@@ -145,6 +145,14 @@ return function(T)
         "名稱優先，沒有名稱寫編號，什麼都沒有也不丟錯；有動作句")
     check(not has(MSH.Client.codeText("ROAD", { zone = "Mall" }), "Mall"), "（對照）別的碼不帶禁建區名稱")
 
+    T.section("全服上限的兩種原因各有自己的說明（卡 #484；英文譯文）")
+    local full, fullDo = MSH.Client.codeText("SERVER_FULL")
+    local recsFull, recsDo = MSH.Client.codeText("RECORDS_FULL")
+    check(full == EN.IGUI_MSH_Code_SERVER_FULL and recsFull == EN.IGUI_MSH_Code_RECORDS_FULL and full ~= recsFull
+        and fullDo == EN.IGUI_MSH_CodeAction_SERVER_FULL and recsDo == EN.IGUI_MSH_CodeAction_RECORDS_FULL and fullDo ~= recsDo
+        and has(full, "Renting more slots") and has(recsDo, "restart"), "間數滿：說租名額沒用；釋出紀錄滿：說過一分鐘再試、重開伺服器")
+    check(has(MSH.Client.alertText("CAPACITY_CLAIMS", "346,384"), "346 of 384"), "用量提示寫出目前與上限")
+
     local fw = fakeUI()
     local colors = fw.colors
     getPlayer = function() return boss end

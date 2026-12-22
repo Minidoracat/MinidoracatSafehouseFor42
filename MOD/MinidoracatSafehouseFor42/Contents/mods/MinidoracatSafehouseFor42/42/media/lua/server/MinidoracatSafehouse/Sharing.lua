@@ -83,15 +83,6 @@ function Sh.factionOf(user)
     return nil
 end
 
--- 全部 managed 原生名單的名字數（同 Claims.checkCapacity 的算法：每塊各一份，§4.2）
-local function rosterNames()
-    local n = 0
-    for _, r in ipairs(R.list()) do
-        if R.isLive(r) then n = n + N.nameCount(r) end
-    end
-    return n
-end
-
 -- 受影響且仍有有效身分的在線玩家收到 changed。
 local function pushChanged(id, names, defer)
     defer(function()
@@ -330,7 +321,7 @@ function Sh.share(ctx)
     if R.estimateBytes(entry) > LIMIT.REGISTRY_BYTES then return S.fail(CODE.REGISTRY_FULL) end
     local old = toSet(N.desiredPlayers(rec))
     -- 新名字在這間的每一塊各佔一個
-    if not old[user] and rosterNames() + #rec.rects > LIMIT.NATIVE_NAMES then return S.fail(CODE.ROSTER_FULL) end
+    if not old[user] and MSH.Claims.rosterNames(nil) + #rec.rects > LIMIT.NATIVE_NAMES then return S.fail(CODE.ROSTER_FULL) end
     rec.grants[#rec.grants + 1] = entry
     R.touch(rec)
     finish(ctx, rec, old, { [user] = true }, "SHARE", user .. " " .. tostring(bits))
@@ -407,7 +398,7 @@ local function bindFaction(rec, f, bits)
     local before, beforeRef = rec.factionShare, N.factionRefs[rec.claimId]
     rec.factionShare = fs
     N.factionRefs[rec.claimId] = f
-    if rosterNames() > LIMIT.NATIVE_NAMES then
+    if MSH.Claims.rosterNames(nil) > LIMIT.NATIVE_NAMES then
         rec.factionShare, N.factionRefs[rec.claimId] = before, beforeRef
         return CODE.ROSTER_FULL
     end

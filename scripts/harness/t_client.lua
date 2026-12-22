@@ -187,9 +187,10 @@ return function(T)
         and C.alertText("ZONES_FILE", "MISSING") == "IGUI_MSH_Alert_ZONES_FILE_MISSING|"
         and C.alertText("ZONES_FILE", "MIGRATE") == "IGUI_MSH_Alert_ZONES_FILE_MIGRATE|"
         and C.alertText("ZONES_FILE", "BAD_KIND") == "IGUI_MSH_Alert_ZONES_FILE|BAD_KIND|0|0"
-        and C.alertText("ZONES_RELOADED", "1,0,2") == "IGUI_MSH_Alert_ZONES_RELOADED|1|0|2",
+        and C.alertText("ZONES_RELOADED", "1,0,2") == "IGUI_MSH_Alert_ZONES_RELOADED|1|0|2"
+        and string.find(C.alertText("CAPACITY_CLAIMS", "346,384"), "IGUI_MSH_Alert_CAPACITY_CLAIMS|346|384", 1, true) == 1,
         "ZONES_FILE 有行號才用寫第幾行那句、檔案被刪（MISSING）用沿用上一份那句、遷移失敗（MIGRATE）用 zones.txt 搬不過來那句；"
-            .. "ZONES_RELOADED 拆成新增、刪除、修改")
+            .. "ZONES_RELOADED 拆成新增、刪除、修改；CAPACITY_* 拆成目前、上限")
     getText = realGT
 
     T.section("Client：禁建區查詢失敗後 ZONES_RETRY_MS 內不重送")

@@ -425,10 +425,16 @@ function AP.reload(P)
     AP.pagerInvalidate(P.pager)
 end
 
+-- 需要處理的安全屋與全服用量（狀態頁）。只收最後一次送出的回覆（用量提示、代為放棄都會重抓，先送的可能晚到或逾時）
 function AP.loadClaims(P)
+    local seq = (P.claimsSeq or 0) + 1
+    P.claimsSeq = seq
     MSH.Client.send("adminClaims", {}, function(res)
+        if P.claimsSeq ~= seq then return end
+        P.claimsError = not res.ok and res.code or nil
         P.claims = res.ok and res.claims or nil
         P.crash = res.ok and res.crash or nil
+        P.usage = res.ok and res.usage or nil
         AP.layoutPage(P, "status")
     end)
 end
@@ -468,7 +474,8 @@ function AP.onSandbox()
     AP.layoutPage(P, "exclusions")
 end
 
--- 伺服器提示（Client 事件 "alert"）：多了原版屋就重抓原版安全屋頁；zones.json 套用了就重抓排除頁的區域個數。
+-- 伺服器提示（Client 事件 "alert"）：多了原版屋就重抓原版安全屋頁；全服用量到門檻就重抓狀態頁的用量（提示叫人去看那一頁）；
+-- zones.json 套用了就重抓排除頁的區域個數。
 -- 清單有變時伺服器先推 zonesSync（AP.onZonesSync 已經重抓）才發 ZONES_RELOADED（Zones.lua take）：
 -- 正在抓、或手上已是公開清單那一版就不再送（只有錯誤解除、內容沒變時個數也沒變）
 function AP.onAlert(a)
@@ -477,6 +484,8 @@ function AP.onAlert(a)
     if a.code == "FOREIGN_APPEARED" then
         AP.loadForeign(P)
         AP.loadSpawns(P)
+    elseif string.find(tostring(a.code), "^CAPACITY_") then
+        AP.loadClaims(P)
     elseif a.code == "ZONES_RELOADED" then
         if P.zonesLoading or (P.zones ~= nil and P.zonesError == nil and P.zonesRev == MSH.Client.zones.rev) then return end
         AP.loadZones(P)
@@ -917,7 +926,7 @@ function AP.ruleRow(P, pg, key, lw)
     if help ~= nil then pg.flow:text(help[1], getText(help[2]), "textMuted") end
 end
 
--- 伺服器狀態（health detail）、遷移狀態、targeted recovery。不符的伺服器設定排成「設定｜目前值｜建議值｜原因」表，必要與建議
+-- 伺服器狀態（health detail）、遷移狀態、全服用量、targeted recovery。不符的伺服器設定排成「設定｜目前值｜建議值｜原因」表，必要與建議
 --   兩組共用欄位、組間留兩倍間距（使用者 2026-10-11：只列選項名看不懂、逐句說明又太複雜）；必要設定有〔修正伺服器設定〕，
 --   建議設定每列最右一個〔套用〕（使用者 2026-10-12：一個一個選擇套用、表格列出目前值和建議值）
 function AP.layoutStatus(P, pg)
@@ -926,14 +935,14 @@ function AP.layoutStatus(P, pg)
     AP.markTab(P, "status", h.blocked and "IGUI_MSH_Admin_TabWarn" or nil)
     local need, needNotes = AP.settingRows(h.blockers, h, "Need_")
     local suggest, suggestNotes = AP.settingRows(h.warnings, h, "Suggest_")
-    local cols = AP.settingCols(need, suggest)
+    local cols = AP.settingCols(AP.SETTING_HEADS, need, suggest)
     F:text("h:health", getText("IGUI_MSH_Admin_HealthHead"), "text", UIFont.Medium)
     if h.blocked then
         F:text("hb", getText("IGUI_MSH_Admin_NeedHead"), "warning")
         for i, k in ipairs(needNotes) do F:text("hx" .. i, getText("IGUI_MSH_Admin_Need_" .. k), "text") end
         if #need > 0 then
             F:text("hy", getText("IGUI_MSH_Admin_NeedWhy"), "textMuted")
-            AP.settingTable(P, F, "hb", need, cols, true)
+            AP.settingTable(P, F, "hb", need, cols, AP.SETTING_HEADS, false)
             AP.layoutFix(P, F, h)
         end
     else
@@ -943,7 +952,7 @@ function AP.layoutStatus(P, pg)
         F.y = F.y + K.GAP
         F:text("hw", getText("IGUI_MSH_Admin_SuggestHead"), "text")
         local canChange = AP.canChangeOptions()
-        AP.settingTable(P, F, "hw", suggest, cols, #need == 0, canChange)
+        AP.settingTable(P, F, "hw", suggest, cols, #need == 0 and AP.SETTING_HEADS or nil, canChange)
         for i, k in ipairs(suggestNotes) do F:text("hz" .. i, getText("IGUI_MSH_Admin_Suggest_" .. k), "text") end
         -- 必要表底下已經寫過一次
         if #suggest > 0 and #need == 0 and not canChange then
@@ -970,7 +979,24 @@ function AP.layoutStatus(P, pg)
             AP.timeText(lr.at)), "textMuted")
     end
     AP.layoutMigration(P, pg)
+    AP.layoutUsage(P, pg)
     AP.layoutRecovery(P, pg)
+end
+
+-- 全服用量（卡 #484）：間數、名單名字、釋出紀錄各一列（項目｜目前｜上限｜滿了會怎樣），到提示門檻用 warning 色
+function AP.layoutUsage(P, pg)
+    local u = P.usage
+    if type(u) ~= "table" then return end
+    local F, rows = pg.flow, {}
+    for i, c in ipairs(MSH.CAPACITY) do
+        local n, limit = tonumber(u[c.id]) or 0, MSH.LIMIT[c.limit]
+        local pct = math.floor(n * 100 / limit)
+        rows[i] = { name = getText("IGUI_MSH_Admin_Usage_" .. c.id), now = n .. " (" .. pct .. "%)", want = tostring(limit),
+            why = getText("IGUI_MSH_Admin_UsageNote_" .. c.id), token = pct >= MSH.CAPACITY_WARN and "warning" or nil }
+    end
+    F.y = F.y + K.GAP
+    F:text("h:us", getText("IGUI_MSH_Admin_UsageHead"), "text", UIFont.Medium)
+    AP.settingTable(P, F, "us", rows, AP.settingCols(AP.USAGE_HEADS, rows, {}), AP.USAGE_HEADS, false)
 end
 
 -- 不符的伺服器設定 → 表格列 { name, now, want, why }（目前值、建議值照伺服器送來的 current／wants，Health.lua）；
@@ -991,11 +1017,15 @@ function AP.settingRows(list, h, kind)
     return rows, notes
 end
 
+-- 表頭四欄的翻譯鍵：伺服器設定兩張表、全服用量表
+AP.SETTING_HEADS = { "IGUI_MSH_Admin_ColSetting", "IGUI_MSH_Admin_ColNow", "IGUI_MSH_Admin_ColWant", "IGUI_MSH_Admin_ColWhy" }
+AP.USAGE_HEADS = { "IGUI_MSH_Admin_ColItem", "IGUI_MSH_Admin_ColNow", "IGUI_MSH_Admin_ColLimit", "IGUI_MSH_Admin_ColNote" }
+
 -- 兩張表共用欄位的 x：寬度照表頭與兩張表全部的列量（左緣對齊）
-function AP.settingCols(a, b)
-    local nameW = K.textW(UIFont.Small, getText("IGUI_MSH_Admin_ColSetting"))
-    local nowW = K.textW(UIFont.Small, getText("IGUI_MSH_Admin_ColNow"))
-    local wantW = K.textW(UIFont.Small, getText("IGUI_MSH_Admin_ColWant"))
+function AP.settingCols(heads, a, b)
+    local nameW = K.textW(UIFont.Small, getText(heads[1]))
+    local nowW = K.textW(UIFont.Small, getText(heads[2]))
+    local wantW = K.textW(UIFont.Small, getText(heads[3]))
     for _, rows in ipairs({ a, b }) do
         for _, r in ipairs(rows) do
             nameW = math.max(nameW, K.textW(UIFont.Small, r.name))
@@ -1008,9 +1038,9 @@ function AP.settingCols(a, b)
     return { xNow = xNow, xWant = xWant, xWhy = xWant + wantW + 2 * K.GAP }
 end
 
--- 一張「設定｜目前值｜建議值｜原因」表（表頭可省）：設定名與值一行，原因欄換行；apply＝每列最右一個〔套用〕
+-- 一張四欄的表（heads＝表頭的翻譯鍵，nil＝不畫表頭）：設定名與值一行，最後一欄換行；列的 token＝目前值的顏色；apply＝每列最右一個〔套用〕
 --   （AP.onFix 讀按鈕上的 mshOption）。列高照原因的行數與按鈕高，同列的字垂直置中
-function AP.settingTable(P, F, key, rows, cols, header, apply)
+function AP.settingTable(P, F, key, rows, cols, heads, apply)
     local lh = K.fontH(UIFont.Small) + 2
     local whyW = F.width - K.PAD - cols.xWhy
     local function cell(k, text, x, y, token)
@@ -1018,11 +1048,10 @@ function AP.settingTable(P, F, key, rows, cols, header, apply)
         l:setX(x)
         l:setY(y)
     end
-    if header and #rows > 0 then
-        cell(key .. "h1", getText("IGUI_MSH_Admin_ColSetting"), K.PAD, F.y, "textMuted")
-        cell(key .. "h2", getText("IGUI_MSH_Admin_ColNow"), cols.xNow, F.y, "textMuted")
-        cell(key .. "h3", getText("IGUI_MSH_Admin_ColWant"), cols.xWant, F.y, "textMuted")
-        cell(key .. "h4", getText("IGUI_MSH_Admin_ColWhy"), cols.xWhy, F.y, "textMuted")
+    if heads and #rows > 0 then
+        for i, x in ipairs({ K.PAD, cols.xNow, cols.xWant, cols.xWhy }) do
+            cell(key .. "h" .. i, getText(heads[i]), x, F.y, "textMuted")
+        end
         F.y = F.y + lh + 2
     end
     for i, r in ipairs(rows) do
@@ -1037,7 +1066,7 @@ function AP.settingTable(P, F, key, rows, cols, header, apply)
         local y, rowH = F.y, math.max(#lines * lh, bh, lh)
         local ty = y + math.floor((rowH - lh) / 2)
         cell(key .. i .. "n", r.name, K.PAD, ty)
-        cell(key .. i .. "c", r.now, cols.xNow, ty)
+        cell(key .. i .. "c", r.now, cols.xNow, ty, r.token)
         cell(key .. i .. "w", r.want, cols.xWant, ty)
         local wy = y + math.floor((rowH - #lines * lh) / 2)
         for j, line in ipairs(lines) do cell(key .. i .. "r" .. j, line, cols.xWhy, wy + (j - 1) * lh, "textMuted") end
@@ -1166,6 +1195,7 @@ function AP.layoutRecovery(P, pg)
     F:text("h:rec", getText("IGUI_MSH_Admin_RecoveryHead"), "text", UIFont.Medium)
     local restored = P.crash and tonumber(P.crash.restored) or 0
     if restored > 0 then F:text("cr:n", getText("IGUI_MSH_Admin_CrashRestored", restored), "textMuted") end
+    if P.claimsError ~= nil then return F:text("rc", AP.codeText(P.claimsError), "errorText", nil) end
     if P.claims == nil then return F:text("rc", getText("IGUI_MSH_Admin_Loading"), "textMuted") end
     if #P.claims == 0 then return F:text("rc", getText("IGUI_MSH_Admin_RecoveryNone"), "textMuted") end
     local unconfirmed = false

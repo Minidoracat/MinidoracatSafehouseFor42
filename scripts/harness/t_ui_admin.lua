@@ -312,12 +312,46 @@ return function(T)
             rentalLimit = 10, rentalDays = 30, graceHours = 24, reminderHours = 24, autoRenewAllowed = true } }
     end
     answer("adminPlans", { economy = "READY", currencies = { "survivor" }, tiers = { planRow(1, 3), planRow(2, 7) } })
-    answer("adminClaims", { claims = { { claimId = 9, lifecycle = "quarantined", quarantineReason = "MISSING", owner = "eve" } } })
+    answer("adminClaims", { claims = { { claimId = 9, lifecycle = "quarantined", quarantineReason = "MISSING", owner = "eve" } },
+        usage = { CLAIMS = 346, NAMES = 2048, RECORDS = 1024 } })
     answer("adminMigration", { migration = { state = "waiting", reason = "BSH_ACTIVE", adopted = 2,
         skipped = { OVER_CAP = 1, BAD_OWNER = 2 }, restored = 0, reattached = 0, file = "x/migration-completion.txt" } })
     local rules = P.pages.status.flow.pool   -- 先看狀態頁的遷移區，下面換成規則頁
     check(rules["mw#1"] ~= nil and rules["ma#1"] ~= nil and rules["ms#1"] ~= nil and rules["mf#1"] ~= nil
         and rules["mr#1"] == nil, "遷移區（狀態頁）：等待原因、已接管、依原因略過、清單檔位置；沒有修補就不顯示")
+    -- 全服用量（卡 #484）：三項各一列，到 90% 換警告色；排在遷移之後、需要處理的安全屋之前
+    check(rules.us1c.text == "346 (90%)" and rules.us1w.text == "384" and rules.us2c.text == "2048 (25%)" and rules.us2w.text == "8192"
+        and rules.us3c.text == "1024 (100%)" and rules.us3w.text == "1024"
+        and rules.us1c.color == rules.us3c.color and rules.us1c.color ~= rules.us2c.color,
+        "狀態頁列出間數、成員名單、釋出紀錄的用量與上限，到 90% 換警告色")
+    check(rules.us1n.text == "IGUI_MSH_Admin_Usage_CLAIMS" and rules.us1r1.text == "IGUI_MSH_Admin_UsageNote_CLAIMS"
+        and rules.ush4.text == "IGUI_MSH_Admin_ColNote" and rules.us1c.x == rules.ush2.x and rules.us3r1.x == rules.ush4.x
+        and rules["ma#1"].y < rules["h:us#1"].y and rules["h:us#1"].y < rules.us1n.y and rules.us3n.y < rules["h:rec#1"].y,
+        "用量表有表頭、欄位對齊，說明在最後一欄")
+    local before = lastCmd("adminClaims")
+    T.fire("OnServerCommand", MSH.MODULE, "alert", { code = "CAPACITY_CLAIMS", detail = "384,384" })
+    check(lastCmd("adminClaims") ~= before, "面板開著收到用量提示：重抓")
+    answer("adminClaims", { claims = { { claimId = 9, lifecycle = "quarantined", quarantineReason = "MISSING", owner = "eve" } },
+        usage = { CLAIMS = 384, NAMES = 2048, RECORDS = 1024 } })
+    check(rules.us1c.text == "384 (100%)", "狀態頁的用量跟著換成提示說的數字")
+    local function failed(s)
+        T.fire("OnServerCommand", MSH.MODULE, "result", { command = "adminClaims", requestId = s.args.requestId, ok = false,
+            code = "INTERNAL_ERROR" })
+    end
+    AP.loadClaims(P)
+    local late = lastCmd("adminClaims")
+    AP.loadClaims(P)
+    local three = { claims = { { claimId = 9, lifecycle = "quarantined", quarantineReason = "MISSING", owner = "eve" } },
+        usage = { CLAIMS = 383, NAMES = 2048, RECORDS = 1024 } }
+    answer("adminClaims", three)
+    failed(late)
+    check(P.usage.CLAIMS == 383 and P.claimsError == nil and rules.us1c.text == "383 (99%)", "先送的查詢晚到又失敗：不蓋掉新的")
+    AP.loadClaims(P)
+    failed(lastCmd("adminClaims"))
+    check(P.usage == nil and rules["rc#1"].text == AP.codeText("INTERNAL_ERROR"), "重抓失敗：寫原因，不停在載入中")
+    AP.loadClaims(P)
+    answer("adminClaims", three)
+    check(P.usage.CLAIMS == 383 and P.claimsError == nil, "下一次成功就恢復")
     -- 原版安全屋頁（Foreign.lua，使用者 2026-10-23 設計稿 safehouse-foreign-1023；同日改成自己一頁）
     local function sends(command)
         local n = 0
