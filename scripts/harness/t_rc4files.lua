@@ -332,6 +332,14 @@ return function(T)
             ["重新框選前後不是同一間屋"] = { function(high)
                 return file("H\t" .. high, C4, "I\t4", "C\t" .. high + 1 .. "\t4\tbob\t2\tdeed\t1700000000001\t900,900,12,10,-\tBob\t1", "I\t4")
             end },
+            ["重新框選後換了屋主"] = { function(high)
+                return file("H\t" .. high, C4, "I\t4", "C\t" .. high + 1 .. "\t4\tbob\t2\tdeed\t1700000000000\t900,900,12,10,-\tBob\t1", "I\t4")
+            end },
+            ["重新框選的串夾了另一間舊屋"] = { function(high)
+                local f = redraw(high)
+                table.insert(f.lines, 4, (C4:gsub("^C\t4", "C\t3")))
+                return f
+            end },
             ["重新框選的來源世界裡沒有"] = { function(high)
                 return file("H\t" .. high, "C\t2\t2\tamy\t1\tdeed\t1600000000000\t600,600,6,6,-\tA", "I\t2",
                     "C\t" .. high + 1 .. "\t2\tamy\t1\tdeed\t1600000000000\t600,600,8,6,-\tA\t1")
@@ -438,8 +446,25 @@ return function(T)
                 M = reboot({ beforeStart = limit })
                 check(not M.Registry.ready() and M.Registry.md.nextClaimId == n + 1 and text(T.files[journal .. ".state.txt"]) == "merge-pending",
                     "斷在刪掉新根之後、舊根超長：不讀前段、不抬編號")
+                failRead = journal .. ".state.txt"
+                M = reboot({ beforeStart = limit })
+                failRead = nil
+                check(not M.Registry.ready() and M.Registry.md.nextClaimId == n + 1, "同上、記號又讀不開：一樣不放行")
             end
         end
+        n = played(function(high) return file("H\t" .. high) end, function() return file("H\t3", "junk") end)
+        failDelete = journal .. ".state.txt"
+        M = reboot()
+        failDelete = nil
+        check(not M.Registry.ready() and text(T.files[journal]) == "H\t" .. n and text(T.files[journal .. ".state.txt"]) == "merge-pending"
+            and text(T.files[journal .. ".premerge.txt"]) == "H\t" .. n, "放回新檔後記號刪不掉：備份留著")
+        -- 名冊看得出退回過 42.22：日誌就算自己合得起來也先不合、不補屋
+        n = played(later)
+        old[private] = file("1\tbind\tamy\t76561198000000016\tLOGIN\t2000")
+        T.files[private] = file("1\tbind\tcid\t76561198000000077\tLOGIN\t1000")
+        M = reboot()
+        check(not M.Registry.ready() and blockers(M).BothRoots and not M.Registry.get(n + 1) and text(T.files[journal]) == text(later(n))
+            and not T.files[journal .. ".state.txt"], "名冊先後顛倒：日誌也停下、不補屋")
         -- 逐檔提交：名冊合好、日誌合不起來，重開不再接一次名冊
         played(function(high) return file("H\t" .. high) end, function() return file("H\t3", C4, "I\t4", "C\t6\t6\tzoe\t1\tfree\t1700000000000\t700,700,6,6,-\tZ") end)
         T.files[private] = T.deepcopy(added)
@@ -481,16 +506,40 @@ return function(T)
             if case == "plain" or case == "lost" then check(res.ok, "先記的是「原本不是路」、漏記已解除：建得起來 " .. case)
             else check(res.code == (case == "road" and "ROAD" or "ROAD_FILE"), "照擋 " .. case .. "：" .. tostring(res.code)) end
             check((M.Registry.md.roadWriteLost == true) == (case == "guard"), "漏記旗標 " .. case)
+            if case == "road" then
+                -- 主檔與記號都寫好、還沒來得及做別的就當機
+                T.gmd[MinidoracatSafehouse.TAG].roadWriteLost = true
+                T.files[roads], T.files[roads .. ".state.txt"], T.files[roads .. ".premerge.txt"] = T.deepcopy(late), nil, nil
+                M = reboot({ beforeStart = function()
+                    local R2 = MinidoracatSafehouse.Registry
+                    local open = R2.openLog
+                    R2.openLog = function(path, max, combine)
+                        local lines = open(path, max, combine)
+                        if path == roads then error("server killed (harness)") end
+                        return lines
+                    end
+                end })
+                check(T.files[roads .. ".state.txt"] and M.Registry.md.roadWriteLost and not reboot().Registry.md.roadWriteLost,
+                    "合好的當下就當機：重開照樣解除")
+            end
             if case == "lost" then
                 -- 世界還沒存到解除就當機：旗標回來，重開照樣解除；之後真的漏記就不再解除
                 T.gmd[MinidoracatSafehouse.TAG].roadWriteLost = true
                 M = reboot()
                 check(not M.Registry.md.roadWriteLost, "存檔前當機：重開照樣解除")
-                T.floor(120, 120, "blends_street_01_80")
-                local tiles = M.Exclusions.roadTiles({ 120, 120 })
-                T.floor(120, 120, "carpentry_02_57")
+                local function pave(x)
+                    T.floor(x, x, "blends_street_01_80")
+                    local tiles = M.Exclusions.roadTiles({ x, x })
+                    T.floor(x, x, "carpentry_02_57")
+                    M.Exclusions.keepRoads(tiles)
+                end
+                pave(121)
+                T.gmd[MinidoracatSafehouse.TAG].roadWriteLost = true
+                M = reboot()
+                check(not M.Registry.md.roadWriteLost and text(T.files[roads]):find("R\t121\t121\tblends_street_01_80", 1, true),
+                    "合好後照常蓋過一格路、存檔前當機：重開照樣解除")
                 failWrite = roads
-                M.Exclusions.keepRoads(tiles)
+                pave(120)
                 failWrite = nil
                 check(M.Registry.md.roadWriteLost and text(T.files[roads .. ".guard.txt"]) == "pending" and reboot().Registry.md.roadWriteLost,
                     "合好之後真的漏記：重開不解除")

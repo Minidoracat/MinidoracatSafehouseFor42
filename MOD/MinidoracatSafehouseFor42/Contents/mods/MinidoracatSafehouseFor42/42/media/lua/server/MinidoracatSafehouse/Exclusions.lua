@@ -197,9 +197,10 @@ end
 
 -- 區塊可能比世界資料先存。原生動作前把中斷標記寫到磁碟，不能靠事後的 GMD 旗標。
 local guarded
+local guardDone = "ok"   -- 這次開服是 merged 就一直寫 merged（見 roadsMerge）
 local function finishGuard(path)
     if not guarded then return true end
-    if not MSH.Registry.writeGuard(path, "ok") then return false end
+    if not MSH.Registry.writeGuard(path, guardDone) then return false end
     guarded = nil
     return true
 end
@@ -573,15 +574,17 @@ end
 
 -- 兩根都有道路檔時在開服就合併，不留到有人建造時才搬大檔。沒合成的，照舊等第一次用到道路才報（那時管理員收得到提示）。
 -- 兩份並存期間 roadTiles 不准蓋掉沒記過的路，漏記的（roadWriteLost）只會是「原本不是路」：少了只會判得更嚴，合好就解除。
--- 旗標跟著世界存檔，存檔前當機會跟著回來，所以記在中斷標記（merged）、每次開服照做；之後動到路時標記會先改成 pending。
+-- 旗標跟著世界存檔，存檔前當機會跟著回來，所以動手合併前就記在中斷標記（merged）、每次開服照做；之後蓋掉路時標記先改
+-- pending、寫妥才改回 merged，真的漏記停在 pending、不解除。
 MSH.Srv.hook("startup", "roadsMerge", function()
     local R, path = MSH.Registry, roadsPath()
     if R.readOnly or guardLeft(path) then return end   -- 紀錄整份唯讀、或上次動地板沒寫妥：保全現場
-    if R.bothUnmarked(path) and R.openLog(path, E.ROADS_MAX_LINES, R.appended(roadsCheck)) and R.md.roadWriteLost then
-        R.writeGuard(path, "merged")
+    if R.bothUnmarked(path) then
+        if R.md.roadWriteLost then R.writeGuard(path, "merged") end
+        if not R.openLog(path, E.ROADS_MAX_LINES, R.appended(roadsCheck)) then return end
     end
     local _, guard = guardLeft(path)
-    if guard == "merged" then R.md.roadWriteLost = nil end
+    if guard == "merged" then guardDone, R.md.roadWriteLost = guard, nil end
 end, nil)
 
 -- 房間資料模式開服就先開始背景掃描（MiniMap 守衛範本 addon-api.md:803-804；不呼叫也行，第一次查詢回 pending）

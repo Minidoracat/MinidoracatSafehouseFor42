@@ -827,11 +827,11 @@ local function mergeRoots(path, max, combine)
     local function save(p, lines) return verified(p, lines) and fileSize(p) end
     local function undo()   -- 主檔是原樣時才叫
         storage:delete(marker)
-        storage:delete(backup)
+        if atDestination(marker) == false then storage:delete(backup) end   -- 記號刪不掉就留著備份給人核對
     end
     local new = whole(path, max)
     if not new or not combine(new, nil) then return end   -- Kahlua 不補 nil
-    if atDestination(backup) then
+    if atDestination(backup) ~= false then
         local kept = whole(backup, max)
         if not kept or not same(kept, new) then   -- 別次留下的備份不覆蓋
             MSH.log("storage merge skipped, move this older backup away first: " .. ROOT .. backup)
@@ -879,13 +879,12 @@ function R.openLog(path, max, combine)
     end
     local lines = R.readLines(path, max + 1)
     if lines == false or (lines and #lines == 0) then return false end
-    -- 合併斷在刪掉新根之後，讀到的是還沒確認的舊根：不當成一般的超長檔放行
-    if lines and #lines > max and (R.readLines(statePath(path), 2) or {})[1] ~= "merge-pending" then return lines end
     local ok, log = pcall(inspect, path, lines)
     if not ok or not log then
         MSH.log("storage conflict or incomplete write; check both roots and " .. statePath(path))
         return false
     end
+    if lines and #lines > max then return lines end
     log.count, log.max = lines and #lines or 0, max
     logs[path] = log
     return lines or {}
