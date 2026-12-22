@@ -275,11 +275,13 @@ local function mergeRule(new, old)
         for id in pairs(ch.nodes) do was[id] = ch end
     end
     for _, ch in pairs(p.chains) do
-        local known = ch.dead or ch.root > high
+        local known, head = ch.dead or ch.root > high, ch.head
+        local saved = R.md.claims[head.claimId] ~= nil or R.md.tombs[head.claimId] ~= nil
         for id, node in pairs(ch.nodes) do   -- 重新框選舊檔裡的屋，新根會再記一次那間：和世界、舊根都要是同一間
             local rec, before = R.md.claims[id], was[id]
-            if (id <= high and id ~= ch.root) or node.owner ~= ch.head.owner or node.createdAt ~= ch.head.createdAt
-                or (rec and rec.createdAt ~= node.createdAt) or (before and (before.dead or before.nodes[id].createdAt ~= node.createdAt)) then return nil end
+            if (id <= high and id ~= ch.root) or node.createdAt ~= head.createdAt
+                or (rec and (rec.createdAt ~= node.createdAt or (not saved and rec.owner ~= head.owner)))   -- 補回時會換掉的那間要同屋主
+                or (before and (before.dead or before.nodes[id].createdAt ~= node.createdAt)) then return nil end
             known = known or rec ~= nil or R.md.tombs[id] ~= nil
         end
         if not known then return nil end   -- 清檔前就有的屋，世界裡卻整串找不到：不是同一個時間點的世界
@@ -293,8 +295,8 @@ function J.load()
     J.parsed = nil
     local R = MSH.Registry
     if not R.ready() then return end
-    -- 名冊兩份合不起來（例如中途退回過 42.22）時，日誌也不自己合：補回的屋可能屬於另一條時間線
-    local lines = R.openLog(J.path(), J.MAX_LINES, not R.blockedBoth and mergeRule or nil)
+    -- 名冊停用（例如看得出中途退回過 42.22、兩份合不起來）時，日誌也不自己合：補回的屋可能屬於另一條時間線
+    local lines = R.openLog(J.path(), J.MAX_LINES, not R.privateUnreadable and mergeRule or nil)
     if not lines then
         MSH.Audit.write("JOURNAL_CHECK", { code = "FILE_UNREADABLE" })
         return R.blockRecovery(J.path())

@@ -784,6 +784,12 @@ function R.bothUnmarked(path)
     return ok and both
 end
 
+-- 兩根的 path 自動合成過、也提交了（mergeRoots 沒合成時會刪掉備份）
+function R.merged(path)
+    local state = R.readLines(statePath(path), 2)
+    return state and #state == 1 and string.sub(state[1], 1, 3) == "ok:" and R.readLines(path .. ".premerge.txt", 1) and true or false
+end
+
 local function same(a, b)
     if #a ~= #b then return false end
     for i, line in ipairs(a) do if line ~= b[i] then return false end end
