@@ -288,8 +288,7 @@ return function(T)
         check(drawn[1].s == "Amy - IGUI_FactionUI_FactionsListPlayers(1,amy)", "查到之後下一次畫就改寫")
         y = E.listRow(list, 0, list.items[1], false, function() error("boom") end)
         check(y == 20 and rawget(list, "drawText") == nil, "原版畫列丟錯：照樣還原 drawText、回下一列的 y")
-        MSH.PublicApi.onReceive(MSH.TAG, { claims = { [1] = { claimId = 1, owner = "newowner" },
-            [2] = { claimId = 2, owner = "kim" }, [3] = { claimId = 3, owner = "amy" } } })
+        MSH.PublicApi.onReply({ ok = true, owners = { [1] = "newowner", [2] = "kim", [3] = "amy" } })
         drawn = {}
         E.listRow(list, 0, list.items[1], false, vanillaDraw)
         check(drawn[1].s == "Home - IGUI_FactionUI_FactionsListPlayers(1,newowner)",

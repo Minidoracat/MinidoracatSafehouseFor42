@@ -485,6 +485,72 @@ return function(T)
     res = T.cmd(alice, "calibrate", { houses = { { claimId = 1, x = 0, y = 0, w = 1, h = 1, extra = 1 } } })
     check(res ~= nil and res.code == "BAD_ARGS", "多出欄位：BAD_ARGS")
 
+    T.section("Calibrate：指紋")
+    local function sumOf(list)
+        local s = { n = 0, a = 0, b = 0 }
+        for _, e in ipairs(list) do MSH.addToSum(s, e.claimId, e.x, e.y, e.w, e.h) end
+        return s
+    end
+    local function calibrate(args)
+        T.advance(6000)
+        return T.cmd(alice, "calibrate", args)
+    end
+    -- 伺服器上有標記的五個原生，順序故意和建立時不同
+    local full = { house(888, 1000), house(lp2.claimId, 500), house(a.claimId, 100), house(lp.claimId, 400), house(q.claimId, 300) }
+    syncsC = #T.syncs
+    local broadcastAt = MSH.Calibrate.lastBroadcast[a.claimId]
+    res = calibrate({ sum = sumOf(full) })
+    check(res.ok and res.full == nil and #res.remove == 0 and res.bootId == MSH.Native.bootId and res.seq == MSH.Native.seq
+        and #T.syncs == syncsC, "和伺服器的標記原生相同（順序不拘）：一致、不廣播")
+    res = calibrate({ sum = sumOf({ full[1], full[2], full[3], full[4] }) })
+    check(res.ok and res.full == true and res.remove == nil and #T.syncs == syncsC
+        and MSH.Calibrate.lastBroadcast[a.claimId] == broadcastAt, "少一塊：要整份，這一步不移除、不廣播")
+    SafeHouse.addSafeHouse(1100, 100, 5, 5, MSH.marker(888))
+    check(calibrate({ sum = sumOf(full) }).full == true, "伺服器多了一塊：指紋跟著換")
+    full[6] = house(888, 1100)
+    check(calibrate({ sum = sumOf(full) }).full == nil, "補上那一塊：又一致")
+    check(calibrate({}).code == "BAD_ARGS" and calibrate({ sum = sumOf(full), houses = full }).code == "BAD_ARGS",
+        "指紋與整份都沒有、都有：BAD_ARGS")
+    check(calibrate({ sum = { n = 1, a = 1 } }).code == "BAD_ARGS" and calibrate({ sum = { n = 1, a = 1.5, b = 1 } }).code == "BAD_ARGS"
+        and calibrate({ sum = { n = 1, a = 1, b = 1, c = 1 } }).code == "BAD_ARGS", "指紋缺欄、小數、多欄：BAD_ARGS")
+    -- 各欄總和相同的兩份清單（一次式的指紋一定撞）
+    local function differ(p, r) return not MSH.sameSum(sumOf(p), sumOf(r)) end
+    check(differ({ house(1, 100), house(4, 200) }, { house(2, 100), house(3, 200) }), "1、4 號換成 2、3 號：不同")
+    check(differ({ house(1, 100), house(2, 200) }, { house(2, 100), house(1, 200) }), "兩間的位置對調：不同")
+    check(differ({ house(1, 100), house(2, 200) }, { house(1, 101), house(2, 199) }), "一間往東一格、一間往西一格：不同")
+    check(differ({ house(1, 100) }, { house(1, 100), house(1, 100) }), "同一塊重複：不同")
+    check(differ({ { claimId = 1, x = 100, y = 100, w = 5, h = 6 }, { claimId = 2, x = 200, y = 100, w = 6, h = 5 } },
+        { { claimId = 1, x = 100, y = 100, w = 6, h = 5 }, { claimId = 2, x = 200, y = 100, w = 5, h = 6 } }), "兩間的寬高對調：不同")
+    -- 小範圍內每一種（編號、座標、邊長）的指紋都不一樣
+    local seen, clash = {}, 0
+    for id = 1, 12 do
+        for x = 10000, 10011 do
+            for y = 9000, 9011 do
+                for w = 3, 8 do
+                    for h = 3, 8 do
+                        local s = sumOf({ { claimId = id, x = x, y = y, w = w, h = h } })
+                        local key = s.a * 67108864 + s.b
+                        if seen[key] then clash = clash + 1 end
+                        seen[key] = true
+                    end
+                end
+            end
+        end
+    end
+    check(clash == 0, "62,208 種相近的塊：指紋沒有重複")
+
+    T.section("owners：全服的編號與屋主")
+    T.advance(6000)
+    MSH.Registry.md.claims[501] = { claimId = 501, lifecycle = "quarantined" }   -- 沒有屋主的壞紀錄
+    res = T.cmd(alice, "owners", {})
+    MSH.Registry.md.claims[501] = nil
+    local fields = 0
+    for _ in pairs(res.owners) do fields = fields + 1 end
+    check(res.ok and fields == 4 and res.owners[a.claimId] == "alice" and res.owners[lp.claimId] == "alice"
+        and res.owners[q.claimId] == "alice" and res.owners[rl.claimId] == nil,
+        "每間一個名字（含隔離中的）；已放棄的、沒有屋主的不給")
+    check(T.cmd(alice, "owners", {}) == nil, "5 秒內重送：丟掉、不回覆")
+
     T.section("Calibrate：一次校正的廣播上限")
     MSH = T.boot()
     alice = T.player({ name = "alice" })

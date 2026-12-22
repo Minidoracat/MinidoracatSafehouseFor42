@@ -1,6 +1,7 @@
 -- MinidoracatSafehouse/Registry.lua：canonical registry（Global ModData，公開）與伺服器私有儲存（檔案）。
 -- registry 是 managed／legacy 安全屋的唯一真相，伺服器是唯一寫入者（計畫 §4.2）：
---   任何已登入的客戶端都能 ModData.request 整張表（GlobalModData.java:180-197），所以只放刻意公開的資料；
+--   任何已登入的客戶端都能 ModData.request 整張表（GlobalModData.java:180-197；本 MOD 自己不抓，查屋主走 owners），
+--   所以只放刻意公開的資料；
 --   客戶端 transmit 同 tag 時 Java 只觸發 OnReceiveGlobalModData、不寫回（GlobalModDataPacket.java:45-55），本 MOD 不聽這個事件。
 -- 私有資料（個人上限、離線分享名冊、重生點）不進 Global ModData 也不進沙盒，
 -- 私有檔按行追加；42.23 起逐檔核對來源與提交結果，不把讀得到的舊檔當成追加目標。

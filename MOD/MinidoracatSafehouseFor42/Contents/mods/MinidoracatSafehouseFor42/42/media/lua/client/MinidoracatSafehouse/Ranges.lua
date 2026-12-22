@@ -11,10 +11,10 @@
 --   B42 官方 API：引擎自己存讀 ModOptions.ini，MainOptions.lua:2800-2836、ModOptions.lua:259-333），ESC 選項的「模組」頁
 --   也有同樣的開關（套用時 Options:apply，MainOptions.lua:3756-3758）；沒有 PZAPI 時只在這次遊戲有效。
 -- 分類：清單快取（Client.claims）的我的、分享給我的先算；其餘原生照屋主：原版或沒接管的直接是 getOwner，
---   managed（@MSH:<id>）用 PublicApi.ownerName（公開的 registry 表，第一次查不到會抓整張表、有節流）；我在原生名單裡＝分享給我的。
---   只有我在陣營裡、而且同陣營或其他玩家那類要畫時（要分出是哪一類）才查 managed 的屋主：不在陣營的人不必為了分類去抓
---   registry。屋主還沒查到的先算其他玩家的。安全屋的四類互不重疊：關掉同陣營的，同陣營的屋不會改用其他玩家的顏色畫出來。
--- 照原生畫（保留期內的 lapsed 也有原生，照畫）。清單、原生、陣營（SyncFaction）、屋主表（OnReceiveGlobalModData）、沙盒（sandboxSync）、
+--   managed（@MSH:<id>）用 PublicApi.ownerName（第一次查不到會向伺服器要全服的屋主名、有節流）；我在原生名單裡＝分享給我的。
+--   只有我在陣營裡、而且同陣營或其他玩家那類要畫時（要分出是哪一類）才查 managed 的屋主：不在陣營的人不必為了分類去要
+--   屋主名。屋主還沒查到的先算其他玩家的。安全屋的四類互不重疊：關掉同陣營的，同陣營的屋不會改用其他玩家的顏色畫出來。
+-- 照原生畫（保留期內的 lapsed 也有原生，照畫）。清單、原生、陣營（SyncFaction）、屋主名（Client 的 owners 事件）、沙盒（sandboxSync）、
 --   禁建區清單（Client 事件 zones）或開關一變就標記重算，重算時才配置。
 -- 畫法交給 FloorTint（安全屋在圖層 "ranges"、禁建區在 "rangeZones"、道路豁免區在 "rangeExempt"，安全屋蓋過區域；建立面板的框選與標紅、管理員的
 --   禁建區視窗蓋在它們上面）：格子平常是疊色（顏色帶 ov），在屋裡、前方有房子、有玩家站在附近的格子改用同一個顏色的地板
@@ -252,7 +252,7 @@ function R.outline(rects)
 end
 
 -- 一個原生屬於哪一類（要不要畫由呼叫端照 R.shown 篩）。known＝清單快取（claimId → own｜shared）；me＝我的帳號名；
--- myFaction＝要畫同陣營或其他玩家時我的陣營，否則 nil（這時 managed 的屋主只在我是成員時才查，不為了分類去抓 registry）
+-- myFaction＝要畫同陣營或其他玩家時我的陣營，否則 nil（這時 managed 的屋主只在我是成員時才查，不為了分類去要屋主名）
 -- Faction.getPlayerFaction／isOwner／isMember：Faction.java:123-138、150-160（客戶端的陣營清單由 MetaDataPacket、
 -- FactionSyncPacket 同步）；SafeHouse.getPlayers :241
 function R.kindOf(sh, id, known, me, myFaction)
@@ -303,6 +303,7 @@ function R.rebuild()
     end
     local groups, order = {}, {}
     local list = SafeHouse.getSafehouseList()
+    R.natives = list:size()
     for i = 0, list:size() - 1 do
         local sh = list:get(i)
         local id = MSH.claimIdOf(sh:getOwner())
@@ -346,6 +347,8 @@ function R.update()
     local seq = v and v.seq
     if not R.dirty and now < (R.nextScan or 0) and seq == R.seq then return end
     R.nextScan, R.seq = now + R.SCAN_MS, seq
+    -- 網路慢時登入那份原生清單比第一次重算晚到，而且它不觸發 OnSafehousesChanged（MetaDataPacket.java:71-77）
+    if on and SafeHouse.getSafehouseList():size() ~= R.natives then R.dirty = true end
     if R.dirty then
         R.dimAll()
         R.rebuild()
@@ -455,7 +458,6 @@ if first then
     MSH.Client.on("sandbox", "Ranges", function() MSH.Ranges.changed() end)
     Events.OnSafehousesChanged.Add(function() MSH.Ranges.dirty = true end)   -- LuaEventManager.java:775
     Events.SyncFaction.Add(function() MSH.Ranges.dirty = true end)           -- :770；FactionSyncPacket.java:68 等
-    -- 屋主表到了（PublicApi 同一事件更新快取）：同陣營的才分得出來（:817）
-    Events.OnReceiveGlobalModData.Add(function(tag) if tag == MSH.TAG then MSH.Ranges.dirty = true end end)
+    MSH.Client.on("owners", "Ranges", function() MSH.Ranges.dirty = true end)   -- 屋主名到了：同陣營的才分得出來
     Events.OnPreUIDraw.Add(function() MSH.Ranges.update() end)
 end

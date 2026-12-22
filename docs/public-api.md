@@ -99,4 +99,4 @@ end
 
 `owner` 是原生 `SafeHouse:getOwner()` 的字串。本 MOD 的安全屋（`@MSH:<編號>`）回真正屋主的帳號名；資料還沒到或不是本 MOD 的安全屋回 nil。不配置記憶體、不丟錯，每幀呼叫也可以（查本機快取）。
 
-資料來自本 MOD 公開的 Global ModData，第一次查不到時才向伺服器要一次，之後節流（細節在 `client/MinidoracatSafehouse/PublicApi.lua` 檔頭）。
+第一次查不到時，本 MOD 會在下一個 tick 向伺服器要一次全服的屋主名，之後節流（細節在 `client/MinidoracatSafehouse/PublicApi.lua` 檔頭）。

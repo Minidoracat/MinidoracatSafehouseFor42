@@ -92,6 +92,7 @@ end
 
 local RECT_KEYS = { x = true, y = true, w = true, h = true }
 local HOUSE_KEYS = { claimId = true, x = true, y = true, w = true, h = true }
+local SUM_KEYS = { n = true, a = true, b = true }
 
 S.TYPES = {
     int = MSH.isInt,
@@ -193,6 +194,10 @@ S.TYPES = {
             end
         end
         return true
+    end,
+    -- 客戶端校正的指紋（Contract addToSum）
+    mirrorSum = function(v)
+        return type(v) == "table" and exactKeys(v, SUM_KEYS) and MSH.isInt(v.n) and MSH.isInt(v.a) and MSH.isInt(v.b)
     end,
     -- 客戶端校正：本地 @MSH: 原生安全屋清單（§6.3）
     houses = function(v)
@@ -334,8 +339,8 @@ local function unverified(player, command, requestId, now)
     if rateLimited("?" .. name, now) then return end
     local key = (type(command) == "string" and S.commands[command] ~= nil) and command or "UNKNOWN_COMMAND"
     MSH.Audit.deny(name, key, CODE.IDENTITY_UNVERIFIED)
-    -- 無 requestId 的校正不能吃掉第一則可顯示的拒絕訊息。
-    if command == "calibrate" and not requestId then return end
+    -- 背景查詢（無 requestId 的校正、查屋主名）不能吃掉第一則可顯示的拒絕訊息。
+    if command == "owners" or (command == "calibrate" and not requestId) then return end
     local last = S.unverified[name]
     if last ~= nil and now - last < 60000 then return end
     S.unverified[name] = now

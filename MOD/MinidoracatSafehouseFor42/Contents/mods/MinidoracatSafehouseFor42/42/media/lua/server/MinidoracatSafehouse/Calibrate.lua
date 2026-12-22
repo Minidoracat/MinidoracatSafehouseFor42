@@ -1,6 +1,7 @@
 -- MinidoracatSafehouse/Calibrate.lua：客戶端 mirror 校正（計畫 §6.3「校正」）。
--- 客戶端（連線後首個 OnTick、seq gap、每 10 分鐘）送本地全部 @MSH: 原生安全屋的 claimId＋rect；
--- 伺服器以「目前應存在的投影」回答：
+-- 客戶端（連線後首個 OnTick、每 10 分鐘）先送指紋 sum（Contract addToSum；整份清單一塊 85 bytes，644 塊就是 55 KB）：
+-- 和伺服器的標記原生完全相同就不會有下面 ①② 的情況，直接回一致；不同回 full＝true，由客戶端決定何時改送整份。
+-- 整份 houses（seq gap 直接送）是本地全部 @MSH: 原生安全屋的 claimId＋rect，伺服器以「目前應存在的投影」回答：
 --   ① 應移除：released、沒有紀錄也沒有這個標記的原生 → remove 清單；
 --      quarantined 刻意保留 native，客戶端也保留；沒有紀錄但伺服器上有這個標記的原生（等開服才轉 recovered 的孤兒，
 --      伺服器照樣以它判定進出）也保留；
@@ -27,9 +28,16 @@ local LC = MSH.LIFECYCLE
 C.BROADCAST_MS = 10000
 C.lastBroadcast = C.lastBroadcast or {}   -- claimId → 上次因校正廣播的時間（筆數以有 marker native 的 claim 為上限）
 
-S.define("calibrate", { kind = "query", cooldownMs = 5000, fields = { houses = "houses", bootId = "query?" },
+S.define("calibrate", { kind = "query", cooldownMs = 5000,
+    fields = { houses = "houses?", sum = "mirrorSum?", bootId = "query?" },
     run = function(ctx)
         local R, N = MSH.Registry, MSH.Native
+        local sum = ctx.args.sum
+        if (sum == nil) == (ctx.args.houses == nil) then return S.fail(MSH.CODE.BAD_ARGS, nil) end
+        if sum ~= nil then
+            if not MSH.sameSum(sum, N.mirrorSum()) then return S.ok({ full = true }) end
+            return S.ok({ remove = {}, bootId = N.bootId, seq = N.seq })
+        end
         local idx = N.index()
         local remove, reported = {}, {}   -- reported：claimId → 客戶端報了的塊（rectKey 集合）
         for _, e in pairs(ctx.args.houses) do

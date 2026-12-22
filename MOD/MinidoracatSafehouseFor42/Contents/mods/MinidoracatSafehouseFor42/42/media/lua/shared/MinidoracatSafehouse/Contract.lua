@@ -33,9 +33,10 @@ MSH.LIMIT = {
     MAX_CLAIMS = 384,              -- 全服 managed／legacy（released 以外）筆數上限（作者 2026-12-22，issue #3：256 → 384）
     TOMBSTONE_SOFT = 1024,         -- released tombstone 軟上限
     TOMBSTONE_GC_MS = 30 * 24 * 3600 * 1000,
-    -- registry 序列化大小上限（估算值）。客戶端 ModData.request 時整份放進一個封包，連線緩衝固定 1,000,000 bytes
-    -- （UdpConnection.java:43）。不算分享名單，384 間每間 8 塊＋1,024 筆 8 塊的 tombstone 最壞約 802 KB，所以取 832 KiB，
-    -- 讓 MAX_CLAIMS 先擋（SERVER_FULL）；分享名單很長的伺服器可能在間數滿之前就先 REGISTRY_FULL
+    -- registry 序列化大小上限（估算值）。本 MOD 的客戶端不抓整份（屋主名用 owners 查詢），但任何客戶端都能 ModData.request，
+    -- 那時整份放進一個封包，連線緩衝固定 1,000,000 bytes（UdpConnection.java:43）。不算分享名單，384 間每間 8 塊
+    -- ＋1,024 筆 8 塊的 tombstone 最壞約 802 KB，所以取 832 KiB，讓 MAX_CLAIMS 先擋（SERVER_FULL）；
+    -- 分享名單很長的伺服器可能在間數滿之前就先 REGISTRY_FULL
     REGISTRY_BYTES = 832 * 1024,
     -- 全部 managed 原生名單的名字總數上限。shortcut: 只數名字、不算登入那一包（MetaDataPacket）的 bytes；開放中文帳名、
     -- 384 間各 4 塊、8,192 個名字平均超過約 26 個中文字才會超過 1,000,000 bytes，再調高上限前要改成算 bytes
@@ -313,6 +314,30 @@ function MSH.claimIdOf(owner)
     local digits = string.match(owner, "^@MSH:(%d+)$")
     if digits == nil or #digits > 9 then return nil end
     return tonumber(digits)
+end
+
+-- 校正的指紋（客戶端 Mirror.lua、伺服器 Native.mirrorSum）：一塊標記原生的編號與範圍折成兩個數，{ n, a, b }＝塊數與兩個數
+-- 各自的總和，和順序無關。每一步都平方：只用一次式的話總和只剩各欄的總和，1 號、4 號換成 2 號、3 號也會算成一樣
+-- （2026-12-22 oracle 審查）。模數是小於 2^26 的質數：平方小於 2^52，double 算得準，商也在 Kahlua % 轉 int 的範圍內
+-- （KahluaThread.java:1044-1051）
+local function fold(s, p, id, x, y, w, h)
+    s = (s * s + id) % p
+    s = (s * s + x) % p
+    s = (s * s + y) % p
+    s = (s * s + w) % p
+    s = (s * s + h) % p
+    s = s * s % p
+    return s * s % p
+end
+
+function MSH.addToSum(sum, id, x, y, w, h)
+    sum.n = sum.n + 1
+    sum.a = sum.a + fold(40503, 67108859, id, x, y, w, h)
+    sum.b = sum.b + fold(60493, 67108837, id, x, y, w, h)
+end
+
+function MSH.sameSum(p, q)
+    return p.n == q.n and p.a == q.a and p.b == q.b
 end
 
 -- ===== 地契等級：只由 full type 決定（物品 modData 不可信，§2.8）=====

@@ -308,6 +308,14 @@ return function(T)
     unv = 0
     for _, m in ipairs(T.outbox["mallory2"]) do if m.args.code == "IDENTITY_UNVERIFIED" then unv = unv + 1 end end
     check(unv == 1, "未驗證灌包：回覆仍是每分鐘一次")
+    local bg = T.player({ name = "before3" })
+    MSH.Identity.principal(bg)
+    bg.name = "mallory3"
+    T.fire("OnClientCommand", MSH.MODULE, "owners", bg, { protocol = MSH.PROTOCOL, requestId = T.newRequestId() })
+    check(#(T.outbox["mallory3"] or {}) == 0, "身分不符的背景查詢（屋主名）不回覆")
+    T.fire("OnClientCommand", MSH.MODULE, "testQuery", bg, { protocol = MSH.PROTOCOL })
+    check(#T.outbox["mallory3"] == 1 and T.outbox["mallory3"][1].args.code == "IDENTITY_UNVERIFIED",
+        "接著開清單照樣看得到身分不符的說明")
     T.steam = false
     T.mode = "client"
     MSH.Srv.enabled = MSH.Health.dedicated()

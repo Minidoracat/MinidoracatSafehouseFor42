@@ -95,6 +95,20 @@ function N.index()
     return idx
 end
 
+-- 全部標記原生的指紋（Calibrate.lua 拿來和客戶端的比）；存在索引上，清單沒變就不重算
+function N.mirrorSum()
+    local idx = N.index()
+    if idx.sum == nil then
+        local sum = { n = 0, a = 0, b = 0 }
+        for _, e in ipairs(idx.all) do
+            local r = e.rect
+            if e.claimId then MSH.addToSum(sum, e.claimId, r.x, r.y, r.w, r.h) end
+        end
+        idx.sum = sum
+    end
+    return idx.sum
+end
+
 -- 與 rect（往外擴 gap）相交的原生安全屋；skip(e) 回 true 的略過
 function N.overlapping(idx, rect, gap, skip)
     local out = {}

@@ -9,6 +9,9 @@
 -- 期間 OnSafehousesChanged 再移除；之後靠校正兜底（native2-mp 2026-10-10 實測）。
 -- 校正：首次在 OnGameStart 掛的一次性 OnTick（OnGameStart 當下送會走錯路徑，pitfalls.md「MP client 不可在
 -- OnGameStart 直接送 sendClientCommand」）、之後每 10 分鐘、remove seq 有缺號時。
+-- 平常只送指紋（Contract addToSum），伺服器說不同（full）才送整份：間隔滿了重算，指紋和被拒的那份一樣、或連拒兩次就送整份，
+-- 變了就再比一次。原因：網路慢時第一個 tick 登入那份清單還沒到（伺服器先讓玩家進場才送 MetaDataPacket，
+-- ConnectPacket.java:38-42），清單到了指紋就對得上。缺號＝已經知道漏了，直接送整份。
 
 if not isClient() then return end
 
@@ -27,6 +30,8 @@ M.RETRY_MS = 5500          -- 伺服器校正 cooldown 5 秒（Calibrate.lua）�
 M.TIMEOUT_MS = 10000       -- 這麼久沒回覆就不再等（同 Client.TIMEOUT_MS）
 M.tombs = M.tombs or {}    -- claimId → tombstone 到期時間
 M.ftombs = M.ftombs or {}  -- 原版屋（foreignRemove）"x,y,w,h|owner" → { exp, x, y, w, h, owner }
+M.rejects = M.rejects or 0   -- 指紋連續被拒幾次
+M.gap = M.gap or false       -- remove 序號缺號，還沒送整份
 M.purging = false
 
 -- 本地 SafeHouse 清單（SafeHouse.getSafehouseList SafeHouse.java:652、getOwner :656）
@@ -72,7 +77,7 @@ local function track(bootId, seq)
         M.bootId, M.seq = bootId, seq
         return
     end
-    if seq > M.seq + 1 then M.want = true end
+    if seq > M.seq + 1 then M.want, M.gap = true, true end
     if seq > M.seq then M.seq = seq end
 end
 
@@ -94,11 +99,17 @@ function M.onForeignRemove(args)
     removeWhere(sameForeign, t)
 end
 
--- 校正結果：照 remove 清單移除（同樣留 tombstone），序號基準換成伺服器回覆當下的值
+-- 校正結果：full＝指紋不同，間隔滿了再送一次；其餘照 remove 清單移除（同樣留 tombstone），序號基準換成伺服器回覆當下的值
 function M.onCalibrated(res)
     local now = getTimestampMs()
     M.busy, M.doneAt = false, now
-    if res.ok ~= true or type(res.remove) ~= "table" then return end
+    if res.ok ~= true then return end
+    if res.full == true then
+        M.rejects, M.want = M.rejects + 1, true
+        return
+    end
+    if type(res.remove) ~= "table" then return end
+    M.rejects = 0
     for _, id in ipairs(res.remove) do
         if MSH.isInt(id) then removeWithTomb(id, now) end
     end
@@ -166,11 +177,17 @@ function M.onSafehousesChanged()
     for _, t in ipairs(back) do removeWhere(sameForeign, t) end
 end
 
--- 送校正：本地 owner 是標記的原生安全屋（最多 CALIBRATE_MAX 筆）；查詢不帶 requestId。
--- sendClientCommand(player, ...)（LuaManager.java:8872-8887）、getSpecificPlayer（:4184）
-function M.calibrate(now)
-    local player = getSpecificPlayer(0)
-    if player == nil then return false end
+-- 本地 owner 是標記的原生安全屋：指紋，與整份（最多 CALIBRATE_MAX 筆）
+local function localSum()
+    local sum = { n = 0, a = 0, b = 0 }
+    for _, h in ipairs(localHouses()) do
+        local id = MSH.claimIdOf(h:getOwner())
+        if id ~= nil then MSH.addToSum(sum, id, h:getX(), h:getY(), h:getW(), h:getH()) end
+    end
+    return sum
+end
+
+local function localMarked()
     local houses = {}
     for _, h in ipairs(localHouses()) do
         local id = MSH.claimIdOf(h:getOwner())
@@ -178,7 +195,27 @@ function M.calibrate(now)
             houses[#houses + 1] = { claimId = id, x = h:getX(), y = h:getY(), w = h:getW(), h = h:getH() }
         end
     end
-    local payload = { protocol = MSH.PROTOCOL, houses = houses }
+    return houses
+end
+
+-- 送校正（指紋或整份，見檔頭）；查詢不帶 requestId：晚到的回覆照樣處理。
+-- sendClientCommand(player, ...)（LuaManager.java:8872-8887）、getSpecificPlayer（:4184）
+function M.calibrate(now)
+    local player = getSpecificPlayer(0)
+    if player == nil then return false end
+    local payload = { protocol = MSH.PROTOCOL }
+    local full = M.gap or M.rejects >= 2
+    if not full then
+        local sum = localSum()
+        full = M.rejects == 1 and MSH.sameSum(sum, M.sum)
+        M.sum = sum
+    end
+    if full then
+        payload.houses = localMarked()
+        M.gap, M.rejects = false, 0
+    else
+        payload.sum = M.sum
+    end
     if M.bootId ~= nil then payload.bootId = M.bootId end
     sendClientCommand(player, MSH.MODULE, "calibrate", payload)
     M.sentAt, M.want, M.busy = now, false, true
