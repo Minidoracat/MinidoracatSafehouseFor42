@@ -655,7 +655,7 @@ These stay where they are as vanilla safehouses; this mod doesn't manage them or
 [list]
 [*] Invalid area or invalid owner name.
 [*] Same area or same top-left corner as another safehouse.
-[*] Over the server-wide limit of 256.
+[*] Over the server-wide limit of 384.
 [*] So many members that taking them over would crowd out future safehouses and shares (taken over oldest first, using at most half of the data space).
 [/list]
 [list]
@@ -718,7 +718,7 @@ Server-side data:
 [*] [b]Multi-piece safehouses[/b]: each piece is a separate vanilla safehouse, so a removed player may first land in another piece and is moved out again within about 20 seconds; the higher the piece limit, the more often.
 [*] [b]Server crashes[/b]: changes since the last world save roll back to the save. A just-created safehouse is the exception: it's restored on restart with the area, name and tier it was created with (sharing added later must be set again); released ones aren't restored. If the server crashed within 3½ minutes of creating it, the deed may have gone back to the owner, so it's listed under "Claims needing attention" in the admin panel (marked CRASH_UNCONFIRMED) instead: ask the owner, then press "Release…" if they still have the deed, or "Rebind" it to the original owner if they don't.
 [*] [b]Crash after an upgrade[/b]: if the server crashes after an upgrade with a deed but before the world save, and the new deed was already confirmed as used, only the upgraded safehouse remains after restart; if not, the whole upgrade is rolled back, the old safehouse stays protected, and the audit log records UPGRADE_ROLLED_BACK (the deed should still be in the owner's inventory; if not, an admin should give it back). If two upgrades happen before a save and the server crashes before the second deed is confirmed as used, the safehouse goes back to the tier in the save and the deed used by the first upgrade is not refunded; that audit entry's confirmedTier says which tier to give back.
-[*] [b]Server-wide limit[/b]: 256 safehouses (taken-over ones included).
+[*] [b]Server-wide limit[/b]: 384 safehouses (taken-over ones included). "Server-wide usage" on the Status tab of the admin panel shows how many are in use, and online admins get one reminder at 90% and one at 100%.
 [*] [b]What item search can see[/b]: what's inside bags on the floor, corpses and what players carry are not listed, and bags inside containers are opened one level deep only. The game already sends the contents of nearby containers to every player, so the search reveals nothing new.
 [*] [b]Road surfaces changed before this update[/b]: the server's road records only cover surfaces changed after this update; surfaces changed earlier aren't recorded and may not be judged as road, so admins can cover them with a no-build zone when needed.
 [/list]

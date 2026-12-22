@@ -1,12 +1,22 @@
-[h1]Minidoracat Safehouse for B42 42.23.0-0.21.1[/h1]
-[i]2026-12-21[/i]
+[h1]Minidoracat Safehouse for B42 42.23.0-0.22.0[/h1]
+[i]2026-12-22[/i]
 
 [b]English summary[/b]
 [list]
-[*] Indoor check now explains that the map's own buildings always count as indoors within their original footprint, even with the walls, floor and roof torn down; to find an outdoor spot, go outside that footprint.
+[*] Servers can now hold up to 384 safehouses (was 256), and the server-wide member list doubled. If your server was full, players can create safehouses again after updating.
+[*] When the whole server is full, the game now says so, and explains that renting more slots won't make room.
+[*] Admins can see server-wide usage on the Status tab of the admin panel, and online admins get one reminder at 90% and one at 100%.
+[*] Fixed: on servers with very many abandoned safehouses, the release records could fill up and block everyone from creating, redrawing or upgrading. Old records are now cleared every minute.
 [/list]
 
 [h3]🔄 變更[/h3]
 [list]
-[*] [b]室內檢查說清楚地圖原有的房子[/b]：在地圖原有的房子範圍內檢查時，說明改寫成這塊範圍永遠算室內，牆、地板、屋頂拆光也一樣，遊戲內沒辦法改；要找室外的地方，請到原本的範圍外。
+[*] [b]全服可以容納更多安全屋[/b]：整個伺服器的安全屋間數上限從 256 間提高到 384 間，分享名單的總量也提高一倍。原本滿了的伺服器，更新後就能再建立。
+[*] [b]全服滿了會寫清楚原因[/b]：整個伺服器的安全屋間數滿了，建立時會說明多租名額也不會多出空位；釋出紀錄滿了則另外寫，並提示過一分鐘再試。
+[*] [b]管理員看得到全服用量[/b]：管理員面板「狀態」頁多了「全服用量」，列出安全屋間數、成員名單、釋出紀錄的目前值和上限。用到 90% 和 100% 時，會各提醒線上的管理員一次。
+[/list]
+
+[h3]🔧 修正[/h3]
+[list]
+[*] [b]伺服器累積太多釋出紀錄時，全服都不能新建[/b]：放棄過很多安全屋的伺服器，現在每分鐘都會清出位置，玩家可以照常建立、重新框選和升級。
 [/list]

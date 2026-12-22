@@ -773,7 +773,7 @@
     "IGUI_MSH_Vehicle_Blocked": "你不能進這間安全屋，開車也進不去。",
     "IGUI_MSH_Vehicle_BlockedRider": "車上有人不能進這間安全屋，車子開不進去。",
     "IGUI_MSH_Ladder_Blocked": "你不能進這間安全屋，爬梯子也進不去。",
-    "IGUI_MSH_WhatsNew": "安全屋改認伺服器登入名稱。請用原名登入，大小寫也要相同。",
+    "IGUI_MSH_WhatsNew": "全服安全屋上限提高到 384 間。原本滿了不能建立的伺服器，現在可以再建立。",
     "IGUI_MSH_Code_Generic": "伺服器拒絕了這個請求（%1）。",
     "IGUI_MSH_Alert_Title": "安全屋",
     "IGUI_MSH_Alert_Generic": "伺服器的安全屋提示：%1",

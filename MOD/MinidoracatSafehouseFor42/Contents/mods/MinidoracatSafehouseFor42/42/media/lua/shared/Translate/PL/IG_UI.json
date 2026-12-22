@@ -773,7 +773,7 @@
     "IGUI_MSH_Vehicle_Blocked": "Nie możesz wejść do tego schronienia, więc nie wjedziesz też pojazdem.",
     "IGUI_MSH_Vehicle_BlockedRider": "Ktoś w tym pojeździe nie może wejść do tego schronienia, więc pojazd nie może wjechać.",
     "IGUI_MSH_Ladder_Blocked": "Nie możesz wejść do tego schronienia, więc nie wejdziesz też po drabinie.",
-    "IGUI_MSH_WhatsNew": "Schronienia są teraz przypisane do loginu na serwerze. Wielkość liter ma znaczenie.",
+    "IGUI_MSH_WhatsNew": "Serwer mieści teraz do 384 schronień. Jeśli był pełny, znów można je tworzyć.",
     "IGUI_MSH_Code_Generic": "Serwer odrzucił żądanie (%1).",
     "IGUI_MSH_Alert_Title": "Schronienie",
     "IGUI_MSH_Alert_Generic": "Komunikat serwera o schronieniach: %1",

@@ -773,7 +773,7 @@
     "IGUI_MSH_Vehicle_Blocked": "이 은신처에 들어갈 수 없어 차량으로도 들어갈 수 없습니다.",
     "IGUI_MSH_Vehicle_BlockedRider": "탑승자 중 이 은신처에 들어갈 수 없는 사람이 있어 차량이 들어갈 수 없습니다.",
     "IGUI_MSH_Ladder_Blocked": "이 은신처에 들어갈 수 없어 사다리로도 들어갈 수 없습니다.",
-    "IGUI_MSH_WhatsNew": "은신처는 서버 로그인 이름을 기준으로 합니다. 대소문자까지 이전과 같게 입력하세요.",
+    "IGUI_MSH_WhatsNew": "서버 전체 은신처 상한이 384개로 늘었습니다. 가득 찼던 서버에서도 다시 만들 수 있습니다.",
     "IGUI_MSH_Code_Generic": "서버가 요청을 거부했습니다 (%1).",
     "IGUI_MSH_Alert_Title": "은신처",
     "IGUI_MSH_Alert_Generic": "서버 은신처 알림: %1",
