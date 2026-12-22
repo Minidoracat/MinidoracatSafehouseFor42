@@ -378,9 +378,9 @@ Pick a safehouse in the manager window and press "Find items" next to its name t
 [/list]
 === 🧰 Vehicles can't drive in
 {{img:car-blocked.gif}}
-[i]Magenta marks someone else's safehouse. The driver isn't allowed in, so the car stops before the edge. The color only shows if the server allows it (off by default); the car is stopped either way.[/i]
+[i]The driver isn't allowed into this safehouse, so the car stops before the edge. Magenta marks other players' safehouses; servers hide it by default, and cars are stopped either way.[/i]
 [list]
-[*] [b]Who gets stopped[/b]: any vehicle with someone aboard who can't enter that safehouse (passengers included); a towed trailer is stopped too.
+[*] [b]Who gets stopped[/b]: any vehicle with someone aboard who can't enter that safehouse, counting passengers and anyone in a towed vehicle; a towed trailer can't get in either.
 [*] [b]Message[/b]: tells you whether it's you or someone aboard who can't enter.
 [*] [b]Already parked inside[/b]: you can drive it out, just not further in.
 [*] [b]Still allowed in[/b]: owners, people on the share list and admins. This applies to every safehouse, including ones this mod didn't create.
