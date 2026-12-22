@@ -25,7 +25,9 @@ local P = MSH.PublicApi or {}
 MSH.PublicApi = P
 
 P.INTERVAL_MS = 30000          -- 沒看過的 owner 查不到：兩次 request 至少間隔
-P.REFRESH_MS = 300000          -- 清單變過、只為了更新：兩次 request 至少間隔
+P.REFRESH_MS = 300000          -- 清單變過、只為了更新，或連兩次沒要到：兩次 request 至少間隔
+P.TIMEOUT_MS = 60000           -- 等回覆多久：全服名單比一般查詢大，慢的網路 10 秒不一定到
+P.COOLDOWN_MS = 5500           -- 伺服器冷卻 5 秒（Claims.lua），從上一筆回覆算，太快會被丟、沒有回覆
 P.names = P.names or {}        -- "@MSH:<id>" → 屋主帳號名（最近一次回覆的內容）
 P.missing = P.missing or {}    -- 回覆後仍查不到的 owner 字串
 P.wanted = P.wanted or {}      -- 查不到、還沒送出 request 的 owner 字串
@@ -35,11 +37,12 @@ P.sentAt = P.sentAt or nil     -- 上次送出 request 的時間
 P.inflight = P.inflight or false
 P.stale = P.stale or false     -- 上次送出之後原生清單變過
 P.refresh = P.refresh or false   -- 清單變過之後有人查過：要更新
+P.fails = P.fails or 0         -- 連續幾次沒要到
 P.rev = P.rev or 0             -- 每收到一次回覆加 1：存了屋主名的畫面（Entry 原版安全屋清單的列）照它重組
 
 -- 送出 request（節流在 tick 判斷）。還沒有玩家：Client.send 回 nil，下一個 tick 再試
 function P.request(now)
-    local rid = MSH.Client.send("owners", {}, function(res) MSH.PublicApi.onReply(res) end, nil)
+    local rid = MSH.Client.send("owners", {}, function(res) MSH.PublicApi.onReply(res) end, { timeoutMs = P.TIMEOUT_MS })
     if rid == nil then return end
     P.sentAt, P.inflight, P.stale, P.refresh = now, true, false, false
     P.asked, P.wanted, P.hasWanted = P.wanted, {}, false
@@ -60,20 +63,22 @@ function P.ownerName(owner)
     return name
 end
 
--- OnTick：沒有要查的只比旗標；沒有進行中、距上次送出滿間隔才送
+-- OnTick：沒有要查的只比旗標；沒有進行中、距上次送出滿間隔、距上次回覆滿冷卻才送。連兩次沒要到就改成 5 分鐘一次：
+-- 身分不符（Server.lua unverified 不回）之類一直要不到的情況，不要整場每 30 秒送一次
 function P.tick()
     if P.inflight or not (P.hasWanted or P.refresh) then return end
     local now = getTimestampMs()
-    if P.sentAt == nil or now - P.sentAt >= (P.hasWanted and P.INTERVAL_MS or P.REFRESH_MS) then P.request(now) end
+    if P.sentAt ~= nil and now - P.sentAt < (P.hasWanted and P.fails < 2 and P.INTERVAL_MS or P.REFRESH_MS) then return end
+    if P.doneAt == nil or now - P.doneAt >= P.COOLDOWN_MS then P.request(now) end
 end
 
--- 回覆（Client.send 的 cb；10 秒沒回覆是 NO_REPLY）。成功整份換新（放棄的屋不再留名字）；
+-- 回覆（Client.send 的 cb；TIMEOUT_MS 沒回覆是 NO_REPLY）。成功整份換新（放棄的屋不再留名字）；
 -- 失敗留著舊名字，這次要的放回去、照節流再送
 function P.onReply(res)
     local asked = P.asked
-    P.inflight, P.asked = false, {}
+    P.inflight, P.asked, P.doneAt = false, {}, getTimestampMs()
     if res.ok ~= true or type(res.owners) ~= "table" then
-        P.refresh = true
+        P.refresh, P.fails = true, P.fails + 1
         for owner in pairs(asked) do P.wanted[owner], P.hasWanted = true, true end
         return
     end
@@ -81,7 +86,7 @@ function P.onReply(res)
     for id, owner in pairs(res.owners) do
         if MSH.isInt(id) and type(owner) == "string" and owner ~= "" then names[MSH.marker(id)] = owner end
     end
-    P.names, P.rev = names, P.rev + 1
+    P.names, P.rev, P.fails = names, P.rev + 1, 0
     for owner in pairs(asked) do
         if names[owner] == nil then P.missing[owner] = true end
     end

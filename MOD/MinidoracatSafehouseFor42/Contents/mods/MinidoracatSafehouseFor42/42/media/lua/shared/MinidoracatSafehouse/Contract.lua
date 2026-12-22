@@ -316,18 +316,19 @@ function MSH.claimIdOf(owner)
     return tonumber(digits)
 end
 
--- 校正的指紋（客戶端 Mirror.lua、伺服器 Native.mirrorSum）：一塊標記原生的編號與範圍折成兩個數，{ n, a, b }＝塊數與兩個數
--- 各自的總和，和順序無關。每一步都平方：只用一次式的話總和只剩各欄的總和，1 號、4 號換成 2 號、3 號也會算成一樣
--- （2026-12-22 oracle 審查）。模數是小於 2^26 的質數：平方小於 2^52，double 算得準，商也在 Kahlua % 轉 int 的範圍內
--- （KahluaThread.java:1044-1051）
+-- 校正的指紋（客戶端 Mirror.localSum、伺服器 Native.mirrorSum）：一塊標記原生的編號與範圍折成兩個數，{ n, a, b }＝塊數
+-- 與兩個數各自的總和，和順序無關。每混一欄就取五次方：只用一次式的話總和只剩各欄的總和，1 號、4 號換成 2 號、3 號也會
+-- 算成一樣；用平方則兩個輸入會折成同一個數，越混越容易撞（2026-12-22 oracle 審查，兩種都有實例，t_admin）。這兩個模數
+-- 是小於 2^26 的質數、減 1 都不是 5 的倍數，五次方是一對一；乘積小於 2^52，double 算得準，商也在 Kahlua % 轉 int 的
+-- 範圍內（KahluaThread.java:1044-1051）。不同的清單仍可能撞，機率約 2^-52
+local function mix(s, v, p)
+    s = (s + v) % p
+    local q = s * s % p
+    return q * q % p * s % p
+end
+
 local function fold(s, p, id, x, y, w, h)
-    s = (s * s + id) % p
-    s = (s * s + x) % p
-    s = (s * s + y) % p
-    s = (s * s + w) % p
-    s = (s * s + h) % p
-    s = s * s % p
-    return s * s % p
+    return mix(mix(mix(mix(mix(s, id, p), x, p), y, p), w, p), h, p)
 end
 
 function MSH.addToSum(sum, id, x, y, w, h)

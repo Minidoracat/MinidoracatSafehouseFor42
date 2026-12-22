@@ -709,14 +709,9 @@ return function(T)
     T.fire("OnSafehousesChanged")
     drawn()
     check(rebuilds == 1, "原生清單變了：下一輪重算一次")
-    do
-        local late = SafeHouse.addSafeHouse(160, 200, 5, 5, "@MSH:3")   -- 登入那份清單晚到：引擎不觸發事件
-        cells = drawn()
-        check(rebuilds == 2 and cells["160,200"] == true, "清單筆數變了但沒有事件：下一輪掃描照樣補畫")
-        SafeHouse.removeSafeHouse(late)
-        drawn()
-        check(rebuilds == 3 and drawn()["160,200"] == nil, "少一筆也一樣，之後沒變就不再重算")
-    end
+    MSH.PublicApi.onReply({ ok = true, owners = {} })
+    drawn()
+    check(rebuilds == 2, "屋主名到了：下一輪重算一次（同陣營的分類要靠它）")
     Rg.rebuild = realRebuild
     alice.z = 0.2
     check(next((drawn(1))) == nil and shown(0)["100,200"] == true, "換樓層：原樓層的取消，改畫玩家所在樓層")

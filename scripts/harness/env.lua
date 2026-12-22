@@ -135,6 +135,7 @@ function T.fire(name, ...)
     for i, f in ipairs(l) do copy[i] = f end
     for _, fn in ipairs(copy) do fn(...) end
 end
+function triggerEvent(name, ...) T.fire(name, ...) end   -- LuaManager.java:5391
 
 -- ===== Global ModData（GlobalModData.java；只做 getOrCreate／get／exists／remove）=====
 T.gmd = {}

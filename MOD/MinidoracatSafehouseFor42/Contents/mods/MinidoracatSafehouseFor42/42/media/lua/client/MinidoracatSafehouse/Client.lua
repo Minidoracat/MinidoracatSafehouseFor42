@@ -106,8 +106,9 @@ end
 
 -- 分割畫面次玩家沒有身分（principal 回 nil），一律用 0 號玩家送。getSpecificPlayer LuaManager.java:4180-4184；
 -- sendClientCommand(player, module, command, args) :8868-8872。
--- opts.mutation：結果待定時保留這筆、可重送；opts.requestId：重送同一筆。回傳 requestId（沒有玩家回 nil、不呼叫 cb）。
--- cb(result)：result 是伺服器的 { command, requestId, ok, code, ... }；10 秒沒回覆時先呼叫一次
+-- opts.mutation：結果待定時保留這筆、可重送；opts.requestId：重送同一筆；opts.timeoutMs：查詢等多久（預設 10 秒）。
+-- 回傳 requestId（沒有玩家回 nil、不呼叫 cb）。
+-- cb(result)：result 是伺服器的 { command, requestId, ok, code, ... }；10 秒（或 timeoutMs）沒回覆時先呼叫一次
 --   { ok = false, code = "NO_REPLY", pending = <是否 mutation> }，mutation 之後收到真結果會再呼叫一次。
 function C.send(command, args, cb, opts)
     local player = getSpecificPlayer(0)
@@ -117,7 +118,7 @@ function C.send(command, args, cb, opts)
     local rid = (opts and opts.requestId) or newRequestId()
     args.requestId = rid
     C.pending[rid] = { command = command, args = args, sentAt = getTimestampMs(), cb = cb,
-        mutation = opts ~= nil and opts.mutation == true }
+        mutation = opts ~= nil and opts.mutation == true, timeoutMs = opts and opts.timeoutMs }
     sendClientCommand(player, MSH.MODULE, command, args)
     return rid
 end
@@ -169,7 +170,7 @@ function C.checkTimeouts(now)
         local age = now - (p.retriedAt or p.sentAt)
         if p.mutation and now - p.sentAt >= C.EXPIRE_MS and age >= C.TIMEOUT_MS then
             gone[#gone + 1] = rid
-        elseif not p.notified and age >= C.TIMEOUT_MS then
+        elseif not p.notified and age >= (p.timeoutMs or C.TIMEOUT_MS) then
             late[#late + 1] = rid
         end
     end

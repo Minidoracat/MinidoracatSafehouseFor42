@@ -6,7 +6,7 @@
 # 那個函式才寫，另加一行 # 註明是哪個 key 與查證依據）。
 # getActivatedMods() 回 Java 清單，list:get(i) 並非 SlotsWindow.get（42.23 LuaManager.java:7380）。
 2	client/MinidoracatSafehouse/AdminPanel.lua|boolField|3<5
-3	client/MinidoracatSafehouse/AdminPanel.lua|cell|4<5
+2	client/MinidoracatSafehouse/AdminPanel.lua|cell|4<5
 1	client/MinidoracatSafehouse/AdminPanel.lua|codeText|1<2
 1	client/MinidoracatSafehouse/AdminPanel.lua|enumField|4<5
 1	client/MinidoracatSafehouse/AdminPanel.lua|fixCommands|1<2
@@ -56,6 +56,7 @@
 1	client/MinidoracatSafehouse/ManagerWindow.lua|send|3<4
 1	client/MinidoracatSafehouse/ManagerWindow.lua|ui|1<2
 1	client/MinidoracatSafehouse/Mirror.lua|emit|1<2
+3	client/MinidoracatSafehouse/Mirror.lua|get|1<2
 1	client/MinidoracatSafehouse/PermissionsClient.lua|codeText|1<2
 1	client/MinidoracatSafehouse/PermissionsClient.lua|filterMenu|2<3
 1	client/MinidoracatSafehouse/PermissionsClient.lua|ladderBlocked|1~3|ladderArgs

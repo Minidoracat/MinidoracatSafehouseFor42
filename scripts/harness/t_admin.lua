@@ -513,6 +513,10 @@ return function(T)
         "指紋與整份都沒有、都有：BAD_ARGS")
     check(calibrate({ sum = { n = 1, a = 1 } }).code == "BAD_ARGS" and calibrate({ sum = { n = 1, a = 1.5, b = 1 } }).code == "BAD_ARGS"
         and calibrate({ sum = { n = 1, a = 1, b = 1, c = 1 } }).code == "BAD_ARGS", "指紋缺欄、小數、多欄：BAD_ARGS")
+    check(calibrate({ sum = { n = -1, a = 1, b = 1 } }).code == "BAD_ARGS" and calibrate({ sum = { n = 1, a = -1, b = 1 } }).code == "BAD_ARGS"
+        and calibrate({ sum = { n = MSH.LIMIT.CALIBRATE_MAX + 1, a = 1, b = 1 } }).code == "BAD_ARGS", "指紋是負數、塊數超過上限：BAD_ARGS")
+    T.houses[1]:setOwner("bob")
+    check(calibrate({ sum = sumOf(full) }).full == true, "原生改掉屋主（同一個物件）：指紋跟著換")
     -- 各欄總和相同的兩份清單（一次式的指紋一定撞）
     local function differ(p, r) return not MSH.sameSum(sumOf(p), sumOf(r)) end
     check(differ({ house(1, 100), house(4, 200) }, { house(2, 100), house(3, 200) }), "1、4 號換成 2、3 號：不同")
@@ -521,6 +525,8 @@ return function(T)
     check(differ({ house(1, 100) }, { house(1, 100), house(1, 100) }), "同一塊重複：不同")
     check(differ({ { claimId = 1, x = 100, y = 100, w = 5, h = 6 }, { claimId = 2, x = 200, y = 100, w = 6, h = 5 } },
         { { claimId = 1, x = 100, y = 100, w = 6, h = 5 }, { claimId = 2, x = 200, y = 100, w = 5, h = 6 } }), "兩間的寬高對調：不同")
+    check(differ({ { claimId = 22, x = 6970, y = 10077, w = 5, h = 5 } }, { { claimId = 35, x = 13696, y = 7924, w = 5, h = 5 } }),
+        "用平方混合時會撞的一對（2026-12-22 oracle 找到）：不同")
     -- 小範圍內每一種（編號、座標、邊長）的指紋都不一樣
     local seen, clash = {}, 0
     for id = 1, 12 do
@@ -550,6 +556,12 @@ return function(T)
         and res.owners[q.claimId] == "alice" and res.owners[rl.claimId] == nil,
         "每間一個名字（含隔離中的）；已放棄的、沒有屋主的不給")
     check(T.cmd(alice, "owners", {}) == nil, "5 秒內重送：丟掉、不回覆")
+    T.advance(6000)
+    local claims = MSH.Registry.md.claims
+    MSH.Registry.md.claims = nil
+    res = T.cmd(alice, "owners", {})
+    MSH.Registry.md.claims = claims
+    check(res.ok and next(res.owners) == nil, "registry 壞到沒有 claims 表（唯讀）：回空的，不丟錯")
 
     T.section("Calibrate：一次校正的廣播上限")
     MSH = T.boot()

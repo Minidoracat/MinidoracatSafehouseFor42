@@ -11,7 +11,8 @@
 -- OnGameStart 直接送 sendClientCommand」）、之後每 10 分鐘、remove seq 有缺號時。
 -- 平常只送指紋（Contract addToSum），伺服器說不同（full）才送整份：間隔滿了重算，指紋和被拒的那份一樣、或連拒兩次就送整份，
 -- 變了就再比一次。原因：網路慢時第一個 tick 登入那份清單還沒到（伺服器先讓玩家進場才送 MetaDataPacket，
--- ConnectPacket.java:38-42），清單到了指紋就對得上。缺號＝已經知道漏了，直接送整份。
+-- ConnectPacket.java:38-42），清單到了指紋就對得上。缺號＝已經知道漏了，直接送整份。沒回覆或被拒就再送一次同樣的，
+-- 再失敗才等下一輪；整份也回覆了就結束這一輪，不追到指紋相同（客戶端多一塊時伺服器不會叫它移除，指紋永遠不同）。
 
 if not isClient() then return end
 
@@ -27,16 +28,23 @@ MSH.Mirror = M
 M.TOMB_MS = 60000
 M.PERIOD_MS = 600000
 M.RETRY_MS = 5500          -- 伺服器校正 cooldown 5 秒（Calibrate.lua），太快重送會被丟、沒有回覆；從上一筆回覆算
-M.TIMEOUT_MS = 10000       -- 這麼久沒回覆就不再等（同 Client.TIMEOUT_MS）
 M.tombs = M.tombs or {}    -- claimId → tombstone 到期時間
 M.ftombs = M.ftombs or {}  -- 原版屋（foreignRemove）"x,y,w,h|owner" → { exp, x, y, w, h, owner }
 M.rejects = M.rejects or 0   -- 指紋連續被拒幾次
-M.gap = M.gap or false       -- remove 序號缺號，還沒送整份
+M.full = M.full or false     -- 下一筆直接送整份（remove 序號缺號，或整份沒回覆）
+M.retried = M.retried or false   -- 這一輪沒回覆的補送用過了
 M.purging = false
 
 -- 本地 SafeHouse 清單（SafeHouse.getSafehouseList SafeHouse.java:652、getOwner :656）
 local function localHouses()
     return MSH.toArray(SafeHouse.getSafehouseList())
+end
+
+-- 記住清單現在的樣子（間數與第一間是哪個物件）：onTick 用來發現沒有事件的變動
+local function snap()
+    local l = SafeHouse.getSafehouseList()
+    M.size = l:size()
+    M.head = M.size > 0 and l:get(0) or nil
 end
 
 -- 先收集再逐一移除（native2-mp removeOwned）。客戶端 removeSafeHouse 會同步觸發 OnSafehousesChanged
@@ -52,6 +60,7 @@ local function removeWhere(match, arg)
         for _, h in ipairs(hit) do SafeHouse.removeSafeHouse(h) end
     end)
     M.purging = false
+    snap()
     if not ok then MSH.log("mirror remove failed: " .. tostring(err)) end
     return #hit
 end
@@ -70,14 +79,18 @@ local function removeWithTomb(claimId, now)
     removeOwned(claimId)
 end
 
--- remove delta 序號：每次伺服器 boot（含熱重載）一組；換 bootId 就重設基準，同一 boot 有缺號就排校正
+-- remove delta 序號：每次伺服器 boot（含熱重載）一組。換 bootId 就重設基準、回 false；上一個 boot 晚到的封包不把基準換回去
+local function sameBoot(bootId, seq)
+    if type(bootId) ~= "string" or not MSH.isInt(seq) or bootId == M.oldBoot then return false end
+    if bootId == M.bootId then return true end
+    M.oldBoot, M.bootId, M.seq = M.bootId, bootId, seq
+    return false
+end
+
+-- 同一 boot 有缺號就排校正
 local function track(bootId, seq)
-    if type(bootId) ~= "string" or not MSH.isInt(seq) then return end
-    if bootId ~= M.bootId then
-        M.bootId, M.seq = bootId, seq
-        return
-    end
-    if seq > M.seq + 1 then M.want, M.gap = true, true end
+    if not sameBoot(bootId, seq) then return end
+    if seq > M.seq + 1 then M.want, M.full, M.retried = true, true, false end
     if seq > M.seq then M.seq = seq end
 end
 
@@ -99,11 +112,16 @@ function M.onForeignRemove(args)
     removeWhere(sameForeign, t)
 end
 
--- 校正結果：full＝指紋不同，間隔滿了再送一次；其餘照 remove 清單移除（同樣留 tombstone），序號基準換成伺服器回覆當下的值
-function M.onCalibrated(res)
+-- 校正結果（Client.send 的 cb，沒回覆是 NO_REPLY；whole＝送的是整份）。full＝指紋不同，間隔滿了再送一次；其餘照 remove 清單
+-- 移除（同樣留 tombstone；claimId 不重用，晚到的也還對），序號基準換成伺服器回覆當下的值
+function M.onCalibrated(res, whole)
     local now = getTimestampMs()
     M.busy, M.doneAt = false, now
-    if res.ok ~= true then return end
+    if res.ok ~= true then
+        if not M.retried then M.retried, M.want, M.full = true, true, whole or M.full end
+        return
+    end
+    M.retried = false
     if res.full == true then
         M.rejects, M.want = M.rejects + 1, true
         return
@@ -113,9 +131,7 @@ function M.onCalibrated(res)
     for _, id in ipairs(res.remove) do
         if MSH.isInt(id) then removeWithTomb(id, now) end
     end
-    if type(res.bootId) == "string" and MSH.isInt(res.seq) then
-        if res.bootId ~= M.bootId or M.seq == nil or res.seq > M.seq then M.bootId, M.seq = res.bootId, res.seq end
-    end
+    if sameBoot(res.bootId, res.seq) and res.seq > M.seq then M.seq = res.seq end
 end
 
 local function typeOk(o, v)
@@ -150,8 +166,6 @@ function M.onServerCommand(module, command, args)
         M.onNativeRemove(args)
     elseif command == "foreignRemove" then
         M.onForeignRemove(args)
-    elseif command == "result" and args.command == "calibrate" then
-        M.onCalibrated(args)
     elseif command == "sandboxSync" then
         M.onSandboxSync(args)
     elseif command == "zonesSync" then
@@ -162,6 +176,7 @@ end
 -- 晚到的舊 SafehouseSync 把已移除的屋加回來時（SafehouseSyncPacket.java:99 觸發）：tombstone 期間再移除；過期的丟掉
 function M.onSafehousesChanged()
     if M.purging then return end
+    snap()
     local now = getTimestampMs()
     local expired, live = {}, {}
     for id, exp in pairs(M.tombs) do
@@ -178,9 +193,10 @@ function M.onSafehousesChanged()
 end
 
 -- 本地 owner 是標記的原生安全屋：指紋，與整份（最多 CALIBRATE_MAX 筆）
-local function localSum()
-    local sum = { n = 0, a = 0, b = 0 }
-    for _, h in ipairs(localHouses()) do
+function M.localSum()
+    local sum, l = { n = 0, a = 0, b = 0 }, SafeHouse.getSafehouseList()
+    for i = 0, l:size() - 1 do
+        local h = l:get(i)
         local id = MSH.claimIdOf(h:getOwner())
         if id ~= nil then MSH.addToSum(sum, id, h:getX(), h:getY(), h:getW(), h:getH()) end
     end
@@ -198,27 +214,17 @@ local function localMarked()
     return houses
 end
 
--- 送校正（指紋或整份，見檔頭）；查詢不帶 requestId：晚到的回覆照樣處理。
--- sendClientCommand(player, ...)（LuaManager.java:8872-8887）、getSpecificPlayer（:4184）
+-- 送校正（指紋或整份，見檔頭；塊數超過整份的上限時指紋送不過伺服器的檢查，也送整份）。還沒有玩家：Client.send 回 nil
 function M.calibrate(now)
-    local player = getSpecificPlayer(0)
-    if player == nil then return false end
-    local payload = { protocol = MSH.PROTOCOL }
-    local full = M.gap or M.rejects >= 2
-    if not full then
-        local sum = localSum()
-        full = M.rejects == 1 and MSH.sameSum(sum, M.sum)
-        M.sum = sum
-    end
-    if full then
-        payload.houses = localMarked()
-        M.gap, M.rejects = false, 0
-    else
-        payload.sum = M.sum
-    end
-    if M.bootId ~= nil then payload.bootId = M.bootId end
-    sendClientCommand(player, MSH.MODULE, "calibrate", payload)
-    M.sentAt, M.want, M.busy = now, false, true
+    local sum = M.localSum()
+    local whole = M.full or M.rejects >= 2 or sum.n > MSH.LIMIT.CALIBRATE_MAX
+        or (M.rejects == 1 and MSH.sameSum(sum, M.sum))
+    local payload = { bootId = M.bootId }
+    if whole then payload.houses = localMarked() else payload.sum = sum end
+    local rid = MSH.Client.send("calibrate", payload, function(res) MSH.Mirror.onCalibrated(res, whole) end, nil)
+    if rid == nil then return false end
+    M.sentAt, M.want, M.busy, M.sum = now, false, true, sum
+    if whole then M.full, M.rejects = false, 0 end
     return true
 end
 
@@ -226,6 +232,7 @@ end
 local function firstTick()
     Events.OnTick.Remove(firstTick)
     M.started = true
+    snap()
     M.calibrate(getTimestampMs())
 end
 
@@ -235,11 +242,15 @@ end
 
 -- 常駐：每 10 分鐘、seq 缺號、首次因沒有玩家沒送成時補送。同時一筆，上一筆回覆（或 10 秒沒回覆）之後滿 RETRY_MS 才送
 -- 下一筆（從回覆算，同 Client.refreshSlots：伺服器卡頓時從送出算，第二筆可能在冷卻內到、被丟）
+-- 登入那份清單整批換掉時引擎不觸發 OnSafehousesChanged（MetaDataPacket.java:71-77），網路慢時它在進場後才到：看到清單
+-- 不同就補觸發一次，本檔的 tombstone、地面範圍、屋主名與原版安全屋清單才會跟著更新
 function M.onTick()
     if not M.started then return end
+    local l = SafeHouse.getSafehouseList()
+    local size = l:size()
+    if size ~= M.size or (size > 0 and l:get(0) ~= M.head) then triggerEvent("OnSafehousesChanged") end
     local now = getTimestampMs()
-    if M.sentAt == nil or now - M.sentAt >= M.PERIOD_MS then M.want = true end
-    if M.busy and now - M.sentAt >= M.TIMEOUT_MS then M.busy, M.doneAt = false, M.sentAt + M.TIMEOUT_MS end
+    if M.sentAt == nil or now - M.sentAt >= M.PERIOD_MS then M.want, M.retried, M.rejects = true, false, 0 end
     if M.want and not M.busy and (M.doneAt == nil or now - M.doneAt >= M.RETRY_MS) then M.calibrate(now) end
 end
 

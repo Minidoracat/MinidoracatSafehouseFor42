@@ -312,7 +312,8 @@ return function(T)
     MSH.Identity.principal(bg)
     bg.name = "mallory3"
     T.fire("OnClientCommand", MSH.MODULE, "owners", bg, { protocol = MSH.PROTOCOL, requestId = T.newRequestId() })
-    check(#(T.outbox["mallory3"] or {}) == 0, "身分不符的背景查詢（屋主名）不回覆")
+    T.fire("OnClientCommand", MSH.MODULE, "calibrate", bg, { protocol = MSH.PROTOCOL, requestId = T.newRequestId(), houses = {} })
+    check(#(T.outbox["mallory3"] or {}) == 0, "身分不符的背景查詢（屋主名、校正）不回覆")
     T.fire("OnClientCommand", MSH.MODULE, "testQuery", bg, { protocol = MSH.PROTOCOL })
     check(#T.outbox["mallory3"] == 1 and T.outbox["mallory3"][1].args.code == "IDENTITY_UNVERIFIED",
         "接著開清單照樣看得到身分不符的說明")

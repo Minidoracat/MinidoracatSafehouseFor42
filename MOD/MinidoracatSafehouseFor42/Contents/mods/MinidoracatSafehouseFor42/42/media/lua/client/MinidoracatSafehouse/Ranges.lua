@@ -303,7 +303,6 @@ function R.rebuild()
     end
     local groups, order = {}, {}
     local list = SafeHouse.getSafehouseList()
-    R.natives = list:size()
     for i = 0, list:size() - 1 do
         local sh = list:get(i)
         local id = MSH.claimIdOf(sh:getOwner())
@@ -347,8 +346,6 @@ function R.update()
     local seq = v and v.seq
     if not R.dirty and now < (R.nextScan or 0) and seq == R.seq then return end
     R.nextScan, R.seq = now + R.SCAN_MS, seq
-    -- 網路慢時登入那份原生清單比第一次重算晚到，而且它不觸發 OnSafehousesChanged（MetaDataPacket.java:71-77）
-    if on and SafeHouse.getSafehouseList():size() ~= R.natives then R.dirty = true end
     if R.dirty then
         R.dimAll()
         R.rebuild()

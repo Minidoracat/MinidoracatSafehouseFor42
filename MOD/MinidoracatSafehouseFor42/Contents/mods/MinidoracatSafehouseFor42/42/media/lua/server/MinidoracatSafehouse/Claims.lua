@@ -839,10 +839,10 @@ S.define("rename", { kind = "mutation", fields = { claimId = "claimId", title = 
 S.define("list", { kind = "query", fields = {}, run = function(ctx) return MSH.Claims.list(ctx) end })
 S.define("detail", { kind = "query", fields = { claimId = "claimId" }, run = function(ctx) return MSH.Claims.detail(ctx) end })
 -- 全服的「編號 → 屋主」（客戶端 PublicApi.lua 查屋主名）：一間十幾到三十幾 bytes，整份 registry 還有範圍與分享名單。
--- 隔離中但有屋主的也給，沒有屋主的略過
+-- 隔離中但有屋主的也給，沒有屋主的略過；registry 壞到沒有 claims 表（唯讀，R.init）就回空的
 S.define("owners", { kind = "query", cooldownMs = 5000, fields = {}, run = function()
-    local owners = {}
-    for id, rec in pairs(R.md.claims) do
+    local owners, claims = {}, R.md.claims
+    for id, rec in pairs(type(claims) == "table" and claims or {}) do
         if type(rec) == "table" and type(rec.owner) == "string" and rec.owner ~= "" then owners[id] = rec.owner end
     end
     return S.ok({ owners = owners })
