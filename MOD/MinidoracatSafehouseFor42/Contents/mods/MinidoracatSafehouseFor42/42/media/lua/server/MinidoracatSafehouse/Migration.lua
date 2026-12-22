@@ -7,7 +7,7 @@
 -- 前置：Health 沒有 blocked（必要伺服器設定都對）、Better Safehouse 沒啟用。不符就記 waiting＋原因，下次開服再試。
 -- 接管（開服 startup hook order 11，在首輪 reconcile order 20 之前）：沒有問題的 foreign 原生依原生建立時間由舊到新接管，
 --   屋主、範圍、成員照舊（成員＝SHARE_LEGACY），標題照建立時的規則清理（cleanTitle，40 字）。同一個順序套三個上限：
---   全服 256 間、registry 估算大小 ≤ REGISTRY_BYTES 的 M.REGISTRY_SHARE、原生名單名字總數 ≤ NATIVE_NAMES 的 M.NAMES_SHARE；
+--   全服 MAX_CLAIMS 間、registry 估算大小 ≤ REGISTRY_BYTES 的 M.REGISTRY_SHARE、原生名單名字總數 ≤ NATIVE_NAMES 的 M.NAMES_SHARE；
 --   第一間放不下之後全部 OVER_CAP（不讓較新的小屋插隊）。有問題的（範圍不合法、屋主名不合法、同範圍或同起點有兩間）
 --   與超過上限的留在原版、照常受原版保護（§9 第 10 點：不猜、不刪）。
 -- 任何 allocId 之前先把 nextClaimId 抬過每一個 @MSH:<id> 標記原生與 completion 檔的 id（claimId 永不重用，§4.2）。
@@ -48,8 +48,8 @@ M.BSH_MOD_ID = "BetterSafehouse"   -- Workshop 3634569678 的 42.19/mod.info:2�
 M.SKIP_REASONS = { "BAD_RECT", "BAD_OWNER", "IDENTITY", "DUPLICATE_RECT", "DUPLICATE_ID", "OVER_CAP" }
 -- 接管最多用掉的容量比例，其餘留給之後玩家正常建立與分享（從不擋玩家）：
 --   registry 一半：另一半要放 1,024 筆 tombstone（用滿硬上限 8 塊的一筆約 270 bytes，約 280 KB，§4.2）＋之後的新屋與分享；
---     一般舊屋一間約 400 bytes，256 間約 100 KiB，正常伺服器碰不到這條。
---   原生名單名字 3/4（3,072）：留 1,024 個名字給之後的分享與新屋。
+--     一般舊屋一間約 400 bytes，384 間約 150 KiB，正常伺服器碰不到這條。
+--   原生名單名字 3/4（6,144）：留 2,048 個名字給之後的分享與新屋。
 M.REGISTRY_SHARE = 0.5
 M.NAMES_SHARE = 0.75
 

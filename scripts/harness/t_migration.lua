@@ -141,9 +141,9 @@ return function(T)
     end })
     st = Mg.status()
     check(st.adopted == MSH.LIMIT.MAX_CLAIMS and st.skipped.OVER_CAP == 2 and #R.list() == MSH.LIMIT.MAX_CLAIMS,
-        "接到 256、略過 2（實際 " .. tostring(st.adopted) .. "）")
-    check(MSH.claimIdOf(houseAt(10).owner) ~= nil and houseAt((MSH.LIMIT.MAX_CLAIMS + 1) * 10).owner == "u257"
-        and houseAt((MSH.LIMIT.MAX_CLAIMS + 2) * 10).owner == "u258", "最舊的接管、最新的兩間留原版")
+        "接到上限、略過 2（實際 " .. tostring(st.adopted) .. "）")
+    check(MSH.claimIdOf(houseAt(10).owner) ~= nil and houseAt((MSH.LIMIT.MAX_CLAIMS + 1) * 10).owner == "u" .. (MSH.LIMIT.MAX_CLAIMS + 1)
+        and houseAt((MSH.LIMIT.MAX_CLAIMS + 2) * 10).owner == "u" .. (MSH.LIMIT.MAX_CLAIMS + 2), "最舊的接管、最新的兩間留原版")
 
     T.section("前置條件不符：不接管、記原因，條件好了下次開服自動接")
     boot({ beforeStart = function()

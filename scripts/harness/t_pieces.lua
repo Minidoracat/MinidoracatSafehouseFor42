@@ -412,6 +412,7 @@ return function(T)
     check(#T.syncs == syncs, "兩塊都報了：不廣播")
 
     T.section("名單容量：每塊各算一份")
+    local maxNames = MSH.LIMIT.NATIVE_NAMES
     MSH.LIMIT.NATIVE_NAMES = 3
     T.player({ name = "bob", x = 500, y = 500 })
     rec = R.get(1)
@@ -422,7 +423,7 @@ return function(T)
     res = T.cmd(alice, "share", { claimId = 1, expectedRevision = rec.revision, targetUsername = "bob",
         bits = MSH.SHARE.MEMBER })
     check(res.ok and housesOf("@MSH:1")[2].players:contains("bob"), "（對照）上限 4：分享成功，兩塊都有 bob")
-    MSH.LIMIT.NATIVE_NAMES = 4096
+    MSH.LIMIT.NATIVE_NAMES = maxNames
 
     T.section("改名與重新框選")
     rec = R.get(1)

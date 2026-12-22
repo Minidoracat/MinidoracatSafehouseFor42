@@ -353,10 +353,10 @@ return function(T)
     local none, why3 = L.rebuild(rec3)
     check(none == nil and why3 == "OVERLAP", "和 foreign 原生安全屋重疊：不重建")
 
-    -- §4.2 出貨閘門：M1 schema 每個欄位都填到上限，255 間佔位紀錄＋1,024 筆 tombstone 時，第 256 間的大小檢查
+    -- §4.2 出貨閘門：M1 schema 每個欄位都填到上限，佔位紀錄差一間到頂＋1,024 筆 tombstone 時，最後一間的大小檢查
     -- （Claims.lua 的 REGISTRY_FULL）不能先擋，該由 SERVER_FULL 收尾。harness 的 #s 是 UTF-8 bytes，中文標題估算比
     -- Kahlua（UTF-16 單位）再高 3 倍，所以這裡過了遊戲裡一定過。grants 只有遷移進來的舊屋才有，M2 分享另算（open-issues）。
-    T.section("Registry：最壞情況放得進 256 KiB")
+    T.section("Registry：最壞情況（不含分享名單）放得進大小上限，也放得進一個連線封包")
     MSH = T.boot()
     local R4, LIM = MSH.Registry, MSH.LIMIT
     local cjk = string.rep("安", LIM.TITLE_CHARS)
@@ -384,5 +384,8 @@ return function(T)
     local bytes = R4.estimateBytes(worst())
     check(R4.tombstoneCount() == LIM.TOMBSTONE_SOFT and R4.liveCount() == LIM.MAX_CLAIMS - 1
         and bytes <= LIM.REGISTRY_BYTES,
-        "255 間＋1,024 筆 tombstone：第 256 間不撞 REGISTRY_FULL（估算 " .. bytes .. " / " .. LIM.REGISTRY_BYTES .. " bytes）")
+        (LIM.MAX_CLAIMS - 1) .. " 間＋" .. LIM.TOMBSTONE_SOFT .. " 筆 tombstone：最後一間不撞 REGISTRY_FULL（估算 " .. bytes
+        .. " / " .. LIM.REGISTRY_BYTES .. " bytes）")
+    check(LIM.REGISTRY_BYTES < 1000000 and LIM.CALIBRATE_MAX == LIM.MAX_CLAIMS * LIM.MAX_PIECES,
+        "大小上限低於連線緩衝 1,000,000 bytes；校正筆數放得下每間都用滿塊數")
 end

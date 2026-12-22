@@ -30,14 +30,16 @@ MSH.LIMIT = {
     -- 協定、紀錄與容量預算接受的塊數上限＝沙盒 MaxPieces 的最大值；一間實際可以幾塊看 MaxPieces（預設 4，
     -- 使用者 2026-10-12：管理員可調高）。調低後已建好的照樣合法，所以紀錄與收斂只看這個硬上限
     MAX_PIECES = 8,
-    MAX_CLAIMS = 256,              -- 全服 managed／legacy（released 以外）筆數上限
+    MAX_CLAIMS = 384,              -- 全服 managed／legacy（released 以外）筆數上限（作者 2026-12-22，issue #3：256 → 384）
     TOMBSTONE_SOFT = 1024,         -- released tombstone 軟上限
     TOMBSTONE_GC_MS = 30 * 24 * 3600 * 1000,
     -- registry 序列化大小上限（估算值）。客戶端 ModData.request 時整份放進一個封包，連線緩衝固定 1,000,000 bytes
-    -- （UdpConnection.java:40）。256 間每間 8 塊＋1,024 筆 8 塊的 tombstone 最壞約 620 KB，所以取 640 KiB，
-    -- 讓 MAX_CLAIMS 先擋（SERVER_FULL），不會在 tombstone 還沒到軟上限時就卡在 REGISTRY_FULL
-    REGISTRY_BYTES = 640 * 1024,
-    NATIVE_NAMES = 4096,           -- 全部 managed 原生名單的名字總數上限
+    -- （UdpConnection.java:43）。不算分享名單，384 間每間 8 塊＋1,024 筆 8 塊的 tombstone 最壞約 802 KB，所以取 832 KiB，
+    -- 讓 MAX_CLAIMS 先擋（SERVER_FULL）；分享名單很長的伺服器可能在間數滿之前就先 REGISTRY_FULL
+    REGISTRY_BYTES = 832 * 1024,
+    -- 全部 managed 原生名單的名字總數上限。shortcut: 只數名字、不算登入那一包（MetaDataPacket）的 bytes；開放中文帳名、
+    -- 384 間各 4 塊、8,192 個名字平均超過約 26 個中文字才會超過 1,000,000 bytes，再調高上限前要改成算 bytes
+    NATIVE_NAMES = 8192,
     FACTION_PROJECTION = 64,       -- 陣營分享投影進原生名單的人數上限（M2）
     TITLE_CHARS = 40,
     USERNAME_CHARS = 32,           -- ServerWorldDatabase.java:766-788
@@ -45,7 +47,7 @@ MSH.LIMIT = {
     REQUEST_ID_MAX = 64,
     CACHE_TTL_MS = 60000,          -- 同 requestId 結果快取（§4.3）
     CACHE_PER_ACTOR = 64,
-    CALIBRATE_MAX = 2048,          -- 客戶端校正最多帶幾筆（MAX_CLAIMS × MAX_PIECES 個原生）
+    CALIBRATE_MAX = 3072,          -- 客戶端校正最多帶幾筆（MAX_CLAIMS × MAX_PIECES 個原生）
     -- 一次校正最多替幾個原生觸發廣播（正常客戶端登入時已拿到全部，§6.3）；同一間整組一起送，所以至少要放得下一整間
     CALIBRATE_UPSERTS = 8,
     INDOOR_REACH = 40,             -- 室內檢查只查玩家附近的格子（server Indoor.lua；客戶端送出前先比，太遠就不送）

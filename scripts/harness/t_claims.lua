@@ -140,11 +140,12 @@ return function(T)
     local occ = rejects(p, { rects = { good }, deedType = D1 }, "OCCUPIED", "別人站在範圍內（任何 Z）", D1)
     check(occ.name == nil and occ.user == nil, "OCCUPIED 不帶名字")
     eve.x = 999
-    MSH.LIMIT.REGISTRY_BYTES, MSH.LIMIT.NATIVE_NAMES = 10, 4096
+    local maxBytes, maxNames = MSH.LIMIT.REGISTRY_BYTES, MSH.LIMIT.NATIVE_NAMES
+    MSH.LIMIT.REGISTRY_BYTES = 10
     rejects(p, { rects = { good }, deedType = D1 }, "REGISTRY_FULL", "registry 大小上限", D1)
-    MSH.LIMIT.REGISTRY_BYTES, MSH.LIMIT.NATIVE_NAMES = 256 * 1024, 0
+    MSH.LIMIT.REGISTRY_BYTES, MSH.LIMIT.NATIVE_NAMES = maxBytes, 0
     rejects(p, { rects = { good }, deedType = D1 }, "ROSTER_FULL", "原生名單名字總數上限", D1)
-    MSH.LIMIT.NATIVE_NAMES = 4096
+    MSH.LIMIT.NATIVE_NAMES = maxNames
 
     -- Exclusions 結果碼原樣帶回（測試暫時覆寫）
     if MSH.Exclusions == nil then
@@ -230,12 +231,23 @@ return function(T)
         seed("u" .. i, rect(i * 20, 5000, 5, 5), { noNative = true })
     end
     local ivy = T.player({ name = "ivy", x = 9005, y = 9005, items = { D1 } })
-    rejects(ivy, { rects = { rect(9000, 9000, 10, 10) }, deedType = D1 }, "SERVER_FULL", "全服 256 間", D1)
+    rejects(ivy, { rects = { rect(9000, 9000, 10, 10) }, deedType = D1 }, "SERVER_FULL", "全服間數到頂", D1)
     boot()
     fillTombs(6000)
     check(R.tombstoneCount() == MSH.LIMIT.TOMBSTONE_SOFT and recCount() == 0, "released 搬到 md.tombs、不留在 claims")
     ivy = T.player({ name = "ivy", x = 9005, y = 9005, items = { D1 } })
     rejects(ivy, { rects = { rect(9000, 9000, 10, 10) }, deedType = D1 }, "SERVER_FULL", "tombstone 到軟上限", D1)
+
+    -- 卡 #484／issue #3：清理只壓回「剛好等於」軟上限時，新建永遠被擋（到頂的判斷是 >=）
+    MSH = T.boot({ keepGmd = true, keepFiles = true, keepHouses = true })
+    R = MSH.Registry
+    ivy = T.player({ name = "ivy", x = 9005, y = 9005, items = { D1 } })
+    rejects(ivy, { rects = { rect(9000, 9000, 10, 10) }, deedType = D1 }, "SERVER_FULL", "重開後、還沒清理：照樣到頂", D1)
+    T.advance(61000)
+    T.tick(1)
+    res = T.cmd(ivy, "create", { rects = { rect(9000, 9000, 10, 10) }, deedType = D1 })
+    check(res.ok and deeds(ivy, D1) == 0 and R.tombstoneCount() == MSH.LIMIT.TOMBSTONE_SOFT - 1,
+        "tombstone 到頂：跨過重開、每分鐘清理一次之後能新建（實際 " .. tostring(res.code) .. "，剩 " .. R.tombstoneCount() .. " 筆）")
 
     T.section("重疊與間距")
     boot({ sandbox = many() })

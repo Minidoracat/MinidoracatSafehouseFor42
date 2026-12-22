@@ -481,7 +481,7 @@ return function(T)
     MSH.Reconcile.gc(T.now)
     check(R.tombstoneCount() == before, "恢復後照常 GC")
 
-    T.section("tombstone pressure GC（超過軟上限刪最舊、已跨重開、沒有原生的）")
+    T.section("tombstone pressure GC（到軟上限就刪最舊、已跨重開、沒有原生的，留一筆空位）")
     MSH = T.boot()
     R = MSH.Registry
     local soft = MSH.LIMIT.TOMBSTONE_SOFT
@@ -492,9 +492,26 @@ return function(T)
         if i == 3 then oldest = id end
     end
     MSH.Reconcile.gc(T.now)
-    check(R.tombstoneCount() == soft, "壓回軟上限（實際 " .. R.tombstoneCount() .. "）")
+    check(R.tombstoneCount() == soft - 1, "壓到軟上限以下一筆（實際 " .. R.tombstoneCount() .. "）")
     check(R.tomb(1) ~= nil and R.tomb(2) ~= nil, "沒跨過重開的不刪（即使最舊）")
-    check(R.tomb(oldest) == nil and R.tomb(oldest + 5) == nil and R.tomb(oldest + 6) ~= nil, "從最舊、合格的開始刪 6 筆")
+    check(R.tomb(oldest) == nil and R.tomb(oldest + 6) == nil and R.tomb(oldest + 7) ~= nil, "從最舊、合格的開始刪 7 筆")
+    -- 到期的先算進刪掉的筆數；都沒跨過重開時一筆都不刪、紀錄檔寫實際刪的筆數
+    MSH = T.boot()
+    R = MSH.Registry
+    for i = 1, soft + 1 do
+        seedTomb(R.allocId(), 10 + i, 0, i == 1 and T.now - MSH.LIMIT.TOMBSTONE_GC_MS - 1000 or T.now - (soft + 2 - i) * 1000)
+    end
+    MSH.Reconcile.gc(T.now)
+    check(R.tombstoneCount() == soft - 1 and R.tomb(1) == nil and R.tomb(2) == nil and R.tomb(3) ~= nil,
+        "一筆到期＋一筆最舊：只多刪一筆（實際剩 " .. R.tombstoneCount() .. "）")
+    MSH = T.boot()
+    R = MSH.Registry
+    for i = 1, soft + 1 do seedTomb(R.allocId(), 10 + i, i == 1 and 0 or R.md.bootSeq, T.now - 1000) end
+    MSH.Reconcile.gc(T.now)
+    local line = nil
+    for _, l in ipairs(T.logs) do if string.find(l, "TOMBSTONE_GC", 1, true) then line = l end end
+    check(R.tombstoneCount() == soft and line ~= nil and string.find(line, "removed=1 pressure=1", 1, true) ~= nil,
+        "本次開機釋出的不刪，剩剛好到頂；紀錄檔寫實際刪的 1 筆")
 
     -- 2026-10-25 收斂的成本：原生索引、desiredPlayers、陣營成員、R.list、Settings.get 都在輸入沒變時回上次的結果。
     -- 每項都要「改了，下一輪就照新的做」，和不快取時一樣（快取若少比對一樣東西，這裡會抓到）

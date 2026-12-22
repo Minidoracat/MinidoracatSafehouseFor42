@@ -531,7 +531,8 @@ function Rc.health()
 end
 
 -- tombstone GC（§4.2）：跨過乾淨 restart（bootSeen < bootSeq）＋沒有該 id 的標記原生，
--- 且 releasedAt 超過 30 天；超過軟上限時再從最舊的開始 pressure-GC（不看天數）。blocked mode 不刪。
+-- 且 releasedAt 超過 30 天；到軟上限時再從最舊的開始 pressure-GC（不看天數），清到比軟上限少一筆：
+-- Claims.checkQuota 等於軟上限就擋，只清到剛好等於的話永遠不能新建。blocked mode 不刪。
 function Rc.gc(now)
     local R, S = MSH.Registry, MSH.Srv
     if not R.ready() or MSH.Health.blocked() or S.locked then return end
@@ -547,10 +548,10 @@ function Rc.gc(now)
                 end
             end
         end
-        local over = #tombs - #drop - MSH.LIMIT.TOMBSTONE_SOFT
+        local over = math.min(#tombs - #drop - (MSH.LIMIT.TOMBSTONE_SOFT - 1), #eligible)
         if over > 0 then
             MSH.sortSafe(eligible, function(a, b) return (a.releasedAt or 0) < (b.releasedAt or 0) end)
-            for i = 1, math.min(over, #eligible) do drop[#drop + 1] = eligible[i].claimId end
+            for i = 1, over do drop[#drop + 1] = eligible[i].claimId end
         end
         for _, id in ipairs(drop) do R.dropTomb(id) end
         if #drop > 0 then MSH.Audit.write("TOMBSTONE_GC", { detail = "removed=" .. #drop .. " pressure=" .. math.max(over, 0) }) end

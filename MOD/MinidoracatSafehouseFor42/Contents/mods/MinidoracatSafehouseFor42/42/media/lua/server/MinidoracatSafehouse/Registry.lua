@@ -109,7 +109,7 @@ end
 
 -- ===== released tombstone：精簡成一個字串，放 md.tombs[claimId] =====
 -- 「bootSeen,releasedAt;x,y,w,h,created;x,y,w,h,created…」（每塊一段），沒有的值寫 -1，一塊約 30 bytes。
--- 最壞（每間、每筆都用滿硬上限 LIMIT.MAX_PIECES 塊）1,024 筆加上 256 間佔位中的紀錄約 620 KB，放得進 LIMIT.REGISTRY_BYTES（§4.2）；
+-- 每間、每筆都用滿硬上限 LIMIT.MAX_PIECES 塊時，1,024 筆加上 384 間佔位中的紀錄（不算分享名單）約 802 KB，放得進 LIMIT.REGISTRY_BYTES（§4.2）；
 -- 整筆紀錄當 tombstone 一筆約 400 bytes，放不下。
 -- tombstone 只用來判斷「同一代原生是否重現」（每塊的範圍＋建立時間）與 GC（bootSeen、releasedAt），§6.2。
 local function num(v)
@@ -440,7 +440,7 @@ end
 
 -- 序列化大小估算，照 KahluaTableImpl.save（se/krka/kahlua/j2se/KahluaTableImpl.java）：
 -- table＝4 bytes 筆數＋每筆（鍵型別 1＋鍵）＋（值型別 1＋值）；字串＝2 bytes 長度＋UTF-8；數字 8；布林 1。
--- Kahlua 的 #s 是 UTF-16 單位，含非 ASCII 字元時一律以 3 bytes 計（寧可高估）。registry 上限 256 KiB（§4.2）。
+-- Kahlua 的 #s 是 UTF-16 單位，含非 ASCII 字元時一律以 3 bytes 計（寧可高估）。registry 上限見 LIMIT.REGISTRY_BYTES（§4.2）。
 local function estimate(v, depth)
     local t = type(v)
     if t == "string" then
