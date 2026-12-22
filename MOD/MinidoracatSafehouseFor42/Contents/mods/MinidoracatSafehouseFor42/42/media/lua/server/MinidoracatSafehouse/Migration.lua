@@ -150,6 +150,17 @@ local function parseImports(lines)
     return out
 end
 
+-- 給 R.appended：時間取自代號（毫秒時間-nextClaimId）
+local function manifestCheck(lines)
+    if not parseImports(lines) then return false end
+    local first, last
+    for _, line in ipairs(lines) do
+        local at = tonumber(string.match(split(line)[2], "^(%d+)%-"))
+        if at then first, last = math.min(first or at, at), math.max(last or at, at) end
+    end
+    return true, first, last
+end
+
 -- 原生已存、registry 沒存：沒有紀錄也沒有 tombstone 的標記原生，照 imp 行重建紀錄（claimId＋範圍＋建立時間都要相同）
 local function restore(idx, imports, now)
     local R = MSH.Registry
@@ -366,7 +377,7 @@ function M.startup(now)
     if not R.ready() then return end
     local md = R.md
     local fresh = md.migration == nil and R.liveCount() == 0 and R.tombstoneCount() == 0
-    local lines = R.openLog(M.manifestPath(), M.MAX_LINES)
+    local lines = R.openLog(M.manifestPath(), M.MAX_LINES, R.appended(manifestCheck))
     local imports = lines and #lines <= M.MAX_LINES and parseImports(lines)
     if not imports then
         MSH.Audit.write("MIGRATION_CHECK", { code = "FILE_UNREADABLE" })

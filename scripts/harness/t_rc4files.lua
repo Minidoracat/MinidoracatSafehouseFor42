@@ -6,7 +6,7 @@ return function(T)
     local private, manifest = dir .. "private.txt", dir .. "migration-completion.txt"
     local journal, roads = dir .. "crash-journal.txt", dir .. "roads-servertest.txt"
     local old, failRead, failWrite, noReturn, unknown, truncate
-    local inputFail, doneFail
+    local inputFail, doneFail, failOld, failDelete, killAt
     local function file(...) return { lines = { ... } } end
     local function seed()
         old = {
@@ -16,7 +16,7 @@ return function(T)
             [roads] = file("R\t100\t100\t-", "R\t101\t100\tblends_street_01_80", "R\t101\t100\t-"),
         }
         failRead, failWrite, noReturn, unknown, truncate = nil, nil, nil, nil, nil
-        inputFail, doneFail = nil, nil
+        inputFail, doneFail, failOld, failDelete, killAt = nil, nil, nil, nil, nil
     end
     local function visible(path) return T.files[path] or old[path] end
     local store = {}
@@ -26,7 +26,7 @@ return function(T)
     end
     function store:reader(path)
         local f = visible(path)
-        if not f or failRead == path or unknown == path then return nil end
+        if not f or failRead == path or unknown == path or (failOld == path and not T.files[path]) then return nil end
         local i = 0
         return { readLine = function()
             i = i + 1
@@ -51,6 +51,13 @@ return function(T)
     end
     function store:writer(path) return writer(path, false) end
     function store:appender(path) return writer(path, true) end
+    -- 只刪得到新根（ModStorage.java delete）；failDelete＝這個檔刪不掉，killAt＝刪完它那一刻伺服器死掉
+    function store:delete(path)
+        if failDelete == path then return false end
+        T.files[path] = nil
+        if killAt == path then error("server killed (harness)") end
+        return true
+    end
     getModStorage = function() return store end
     getMyDocumentFolder = function() return "cache" end
     fileExists = function(path)
@@ -205,38 +212,236 @@ return function(T)
             check(not M.Registry.setOverride("bob", 7) and b.PrivateStore and not b.BothRoots and not conflictLogged(private)
                 and T.files[private].lines[1] == "1\tover\tamy\t9", "有標記的雙主檔走中斷保全 " .. shape)
         end
+        local function text(f) return f and table.concat(f.lines, "\n") end
+        local function reboot(opts)
+            opts = opts or {}
+            opts.keepFiles, opts.keepGmd, opts.keepHouses = true, true, true
+            return T.boot(opts)
+        end
+        -- 合好了：主檔＝want、提交記號對得上、新根原樣留了備份、舊根沒動
+        local function mergedTo(path, want, newer, older)
+            return text(T.files[path]) == text(want) and text(T.files[path .. ".state.txt"]) == "ok:" .. T.input(want):available()
+                and text(T.files[path .. ".premerge.txt"]) == text(newer) and text(old[path]) == text(older)
+        end
+        local function joined(a, b)
+            local out = T.deepcopy(a)
+            for _, line in ipairs(b.lines) do out.lines[#out.lines + 1] = line end
+            return out
+        end
         -- 正式服 12-15 的形狀（只取形狀）：舊版在 42.23 把升級後新增的行追加到新根 private.txt，舊根留完整歷史，兩邊互不為前綴
-        T.section("Steam 模式 private.txt 兩根都有：停用、不覆蓋；核對後把新增行接在舊檔後面才恢復")
+        T.section("Steam 模式 private.txt 兩根都有：舊檔接上新增行，合成一份")
         seed()
-        local added = { "1\tbind\tcid\t76561198000000077\tLOGIN\t1765800000000", "1\tover\tamy\t6" }
+        local added = file("1\tbind\tcid\t76561198000000077\tLOGIN\t1765800000000", "1\tover\tamy\t6", "1\tspawn\tamy\t-")
         local amy = T.player({ name = "amy", sid = 76561198000000016, admin = true })
-        local oldPrivate = table.concat(old[private].lines, "\n")
-        for n = 1, 2 do
+        local before2, whole = T.deepcopy(old[private]), joined(old[private], added)
+        for n = 1, 3 do
             M = T.boot({ steam = true, keepFiles = n > 1, keepGmd = n > 1,
-                beforeStart = function() if n == 1 then T.files[private] = file(added[1], added[2]) end end })
-            local res, b = T.cmd(amy, "adminOptions"), blockers(M)
-            check(M.Registry.privateUnreadable and b.BothRoots and conflictLogged(private)
-                and res ~= nil and res.ok and not M.Registry.knownNames.amy and not M.Registry.knownNames.cid and not M.Registry.setOverride("amy", 9)
-                and table.concat(T.files[private].lines, "\n") == table.concat(added, "\n") and not T.files[private .. ".state.txt"]
-                and table.concat(old[private].lines, "\n") == oldPrivate,
-                "Steam 雙根：管理員可查狀態、名冊不生效、不寫、兩份都不動 #" .. n)
+                beforeStart = function() if n == 1 then T.files[private] = T.deepcopy(added) end end })
+            local res, R2 = T.cmd(amy, "adminOptions"), M.Registry
+            check(not R2.privateUnreadable and not M.Health.blocked() and not blockers(M).BothRoots and not conflictLogged(private)
+                and (n == 1) == T.logged("STORAGE_MERGED") and mergedTo(private, whole, added, before2),
+                "Steam 雙根：合成一份、兩邊原檔都留著、重開不再接一次 #" .. n)
+            check(res ~= nil and res.ok and R2.knownNames.amy and R2.knownNames.cid and R2.override("amy") == 6
+                and not R2.spawn("amy") and R2.spawnKnown("amy") and not R2.md.knownNames and not R2.md.spawns and not R2.md.overrides,
+                "兩邊的名字都在、後寫的名額與刪掉的重生點為準、不進公開資料 #" .. n)
         end
-        local merged = T.deepcopy(old[private].lines)
-        for _, line in ipairs(added) do merged[#merged + 1] = line end
-        T.files[private], old[private] = { lines = merged }, nil   -- 管理員核對後：舊檔接上新增行存成新位置那份，舊位置移到備份
-        for n = 1, 2 do
-            M = T.boot({ steam = true, keepFiles = true, keepGmd = true })
-            local res = T.cmd(amy, "adminOptions")
-            check(not M.Registry.privateUnreadable and res ~= nil and res.ok and M.Registry.knownNames.cid
-                and M.Registry.knownNames.amy and M.Registry.override("amy") == (n == 1 and 6 or 8)
-                and (n > 1 or M.Registry.setOverride("amy", 8)), "接成一份後：兩邊的名冊都在、後寫的覆寫為準、照常寫入 #" .. n)
+        check(M.Registry.setOverride("amy", 8) and reboot({ steam = true }).Registry.override("amy") == 8, "合成一份之後照常寫入")
+        T.section("兩根都有：先後看得出來才接、有人手動複製過就不接第二次")
+        for _, at in ipairs({ 1233, 1234 }) do
+            seed()
+            M = T.boot({ beforeStart = function() T.files[private] = file("1\tbind\tcid\t76561198000000077\tLOGIN\t" .. at) end })
+            check((at == 1234) == (M.Registry.knownNames.cid == true) and (at == 1233) == (blockers(M).BothRoots == true)
+                and (at == 1233) == conflictLogged(private), "舊檔有更晚的紀錄就停下，同一時刻照接 " .. at)
         end
-        check(T.files[private .. ".state.txt"] ~= nil, "接成一份後的寫入有提交記號")
+        seed()
+        whole = joined(old[private], added)
+        M = T.boot({ beforeStart = function() T.files[private] = T.deepcopy(whole) end })
+        check(mergedTo(private, whole, whole, before2) and M.Registry.override("amy") == 6, "新檔開頭就是整份舊檔：直接用新檔")
+        for _, two in ipairs({ { 40, 41 }, { 41, 40 } }) do
+            seed()
+            old[manifest] = file("imp\t1700000000000-40\t" .. two[1] .. "\t100,100,5,5\t1\tamy\t\tOld",
+                "skip\t1700000000000-40\tBAD_OWNER\t20,20,5,5\tx.y\tOld shed")
+            local late = file("imp\t" .. (two[1] == 40 and "1700000001000" or "1699999999999") .. "-41\t" .. two[2] .. "\t200,200,5,5\t1\tbob\t\tNew")
+            local first = T.deepcopy(old[manifest])
+            M = T.boot({ beforeStart = function() T.files[manifest] = T.deepcopy(late) end })
+            if two[1] == 40 then
+                check(M.Registry.ready() and mergedTo(manifest, joined(first, late), late, first) and M.Registry.md.nextClaimId > 41
+                    and M.Foreign.skipped()["20,20,5,5\tx.y"] == "BAD_OWNER", "接管紀錄：接成一份、略過原因留著、編號接在兩邊之後")
+            else
+                check(not M.Registry.ready() and blockers(M).BothRoots and text(T.files[manifest]) == text(late), "接管紀錄先後顛倒就停下")
+            end
+        end
+        T.section("當機補回日誌兩根都有：舊檔每一間都有著落才採用新的")
+        local C4 = "C\t4\t4\tamy\t1\tdeed\t1700000000000\t900,900,10,10,-\tAmy"
+        local C5 = "C\t5\t5\tbob\t1\tfree\t1700000000000\t950,950,6,6,-\tBob"
+        -- 世界存檔裡 4 活著、5 放棄過；舊根是 42.22 那份，新根由 newer(最大編號) 給
+        local function played(newer, older)
+            seed()
+            old[journal] = file("H\t3", C4, C5, "I\t4", "X\t5")
+            local m = T.boot()
+            assert(m.Registry.get(4) and not m.Registry.get(5) and not T.files[journal])
+            local n = m.Registry.md.nextClaimId - 1
+            if older then old[journal] = older(n) end
+            T.files[journal] = newer(n)
+            return n
+        end
+        local n = played(function(high) return file("H\t" .. high) end)
+        local oldJournal = T.deepcopy(old[journal])
+        for i = 1, 3 do
+            M = reboot()
+            check(M.Registry.ready() and not M.Health.blocked() and M.Registry.get(4).owner == "amy" and not M.Registry.get(5)
+                and mergedTo(journal, file("H\t" .. n), file("H\t" .. n), oldJournal) and (i == 1) == T.logged("STORAGE_MERGED")
+                and not T.logged("CRASH_RESTORED"), "清過的新檔取代舊檔：4 照舊、5 不復活、不重播 #" .. i)
+        end
+        -- 新根清檔後又記了兩間：一間有效、一間放棄；世界還沒存到它們就當機，再當機一次結果一樣
+        local function later(high)
+            return file("H\t" .. high, "C\t" .. high + 1 .. "\t" .. high + 1 .. "\tdave\t1\tdeed\t1700000001000\t800,800,6,6,-\tDave",
+                "I\t" .. high + 1, "C\t" .. high + 2 .. "\t" .. high + 2 .. "\terin\t1\tfree\t1700000002000\t820,820,6,6,-\tErin", "X\t" .. high + 2)
+        end
+        n = played(later)
+        local gmd, houses = T.deepcopy(T.gmd), { table.unpack(T.houses) }
+        for i = 1, 2 do
+            T.gmd, T.houses = T.deepcopy(gmd), { table.unpack(houses) }
+            M = reboot()
+            check(M.Registry.ready() and M.Registry.get(4) and M.Registry.get(n + 1).owner == "dave" and not M.Registry.get(n + 2)
+                and M.Registry.allocId() > n + 2 and mergedTo(journal, later(n), later(n), oldJournal),
+                "清檔之後才建的照樣補回、放棄的不補、編號不重用 #" .. i)
+        end
+        -- 重新框選過舊檔裡的屋：新檔會再記一次那間
+        local function redraw(high)
+            return file("H\t" .. high, C4, "I\t4", "C\t" .. high + 1 .. "\t4\tamy\t1\tdeed\t1700000000000\t900,900,12,10,-\tAmy\t1")
+        end
+        played(redraw)
+        M = reboot()
+        check(M.Registry.ready() and M.Registry.get(4) and text(T.files[journal]) == "H\t" .. n + 1
+            and text(T.files[journal .. ".premerge.txt"]) == text(redraw(n)) and text(old[journal]) == text(oldJournal),
+            "清檔之後才重新框選的照收；世界停在重新框選之前，留舊屋")
+        for name, case in pairs({
+            ["舊檔的編號比新檔大"] = { function(high) return file("H\t" .. high) end, function(high) return file("H\t" .. high + 1) end },
+            ["舊檔有比新檔更新的屋"] = { function(high) return file("H\t" .. high) end,
+                function(high) return file("H\t3", "C\t" .. high + 1 .. "\t" .. high + 1 .. "\tamy\t1\tfree\t1700000000000\t700,700,6,6,-\tA", "X\t" .. high + 1) end },
+            ["新檔的編號比世界大"] = { function(high) return file("H\t" .. high + 1) end },
+            ["新檔有第二個最大編號"] = { function(high) return file("H\t" .. high, "H\t999999999") end },
+            ["新檔不是清過的"] = { function(high) return file("C\t" .. high + 1 .. "\t" .. high + 1 .. "\tdave\t1\tfree\t1700000001000\t800,800,6,6,-\tD") end },
+            ["新檔有孤立的放棄行"] = { function(high) return file("H\t" .. high, "X\t" .. high + 1) end },
+            ["新檔把舊屋當成新建"] = { function(high) return file("H\t" .. high, C4, "I\t4") end },
+            ["同號不同屋"] = { function(high) return file("H\t" .. high) end, function() return file("H\t3", (C4:gsub("1700000000000", "1690000000000")), "I\t4") end },
+            ["重新框選的來源和世界不同"] = { function(high)
+                local f = redraw(high)
+                f.lines[2] = f.lines[2]:gsub("1700000000000", "1690000000000")
+                return f
+            end },
+            ["新檔的屋和世界同號不同屋"] = { function() return file("H\t3", (C4:gsub("1700000000000", "1690000000000")), "I\t4") end,
+                function() return file("H\t3") end },
+            ["舊檔已放棄的屋在新檔又出現"] = { redraw, function() return file("H\t3", C4, "I\t4", "X\t4") end },
+            ["舊檔有世界裡找不到的屋"] = { function(high) return file("H\t" .. high) end,
+                function() return file("H\t3", C4, "I\t4", "C\t6\t6\tzoe\t1\tfree\t1700000000000\t700,700,6,6,-\tZ") end },
+            ["舊檔有確認過、世界還沒升級的屋"] = { function(high) return file("H\t" .. high) end,
+                function() return file("H\t3", C4, "I\t4", "C\t6\t4\tamy\t2\tdeed\t1700000000000\t900,900,12,10,-\tAmy\t1", "I\t4") end },
+            ["舊檔壞行"] = { function(high) return file("H\t" .. high) end, function() return file("H\t3", "junk") end },
+        }) do
+            played(case[1], case[2])
+            local newer, older = text(T.files[journal]), text(old[journal])
+            for i = 1, 2 do
+                M = reboot()
+                check(not M.Registry.ready() and blockers(M).BothRoots and not M.Registry.get(6) and M.Registry.md.nextClaimId == n + 1
+                    and text(T.files[journal]) == newer and text(old[journal]) == older and not T.files[journal .. ".state.txt"],
+                    name .. "：停下、兩份不動、不抬編號 #" .. i)
+            end
+        end
+        -- 舊檔已放棄、存檔裡卻還留著它的標記原生
+        played(function(high) return file("H\t" .. high) end, function() return file("H\t3", "C\t6\t6\tzoe\t1\tfree\t1700000000000\t700,700,6,6,-\tZ", "X\t6") end)
+        M = reboot({ beforeStart = function() SafeHouse.addSafeHouse(700, 700, 6, 6, MinidoracatSafehouse.marker(6)) end })
+        check(not M.Registry.ready() and blockers(M).BothRoots and not M.Registry.get(6), "放棄過的屋還有殘留原生：停下，不轉成孤屋")
+        -- 規則本身出錯：放回新檔，後面的接管與補回都不能拿編號
+        played(function(high) return file("H\t" .. high) end)
+        M = reboot({ beforeStart = function()
+            SafeHouse.addSafeHouse(300, 300, 6, 6, "legacy")
+            local N = MinidoracatSafehouse.Native
+            local real = N.index
+            N.index = function()
+                N.index = real
+                error("rule failed (harness)")
+            end
+        end })
+        check(not M.Registry.ready() and blockers(M).BothRoots and text(T.files[journal]) == "H\t" .. n and not T.files[journal .. ".state.txt"]
+            and T.houseOf("legacy") ~= nil and M.Registry.md.nextClaimId == n + 1, "合併規則丟錯：放回新檔、停下、不接管")
+        T.section("合併途中失敗或當機：不讀半份、不只讀舊檔")
+        for _, path in ipairs({ private, journal }) do
+            for _, step in ipairs({ "backup", "marker", "delete", "old", "merged", "ok", "crash", "restore" }) do
+                n = played(later)
+                if path == private then
+                    old[journal], T.files[journal] = nil, nil
+                    T.files[private] = T.deepcopy(added)
+                end
+                local newer, older = T.deepcopy(T.files[path]), text(old[path])
+                if step == "backup" then failWrite = path .. ".premerge.txt"
+                elseif step == "marker" then failWrite = path .. ".state.txt"
+                elseif step == "delete" then failDelete = path
+                elseif step == "old" then failOld = path
+                elseif step == "merged" then truncate = path
+                elseif step == "ok" then doneFail = path .. ".state.txt"
+                elseif step == "crash" then killAt = path
+                else failOld, truncate = path, path end
+                local intact = step == "backup" or step == "marker" or step == "delete" or step == "old"
+                M = reboot()
+                local b = blockers(M)
+                check((path == private and M.Registry.privateUnreadable or path == journal and not M.Registry.ready())
+                    and (b.BothRoots == true) == intact and (b.PrivateStore == true) == not intact and text(old[path]) == older
+                    and (not intact or (text(T.files[path]) == text(newer) and not T.files[path .. ".state.txt"]))
+                    and (intact or text(T.files[path .. ".premerge.txt"]) == text(newer)),
+                    path:match("[^/]+$") .. " 斷在 " .. step .. "：停寫、" .. (intact and "兩份都是原樣" or "新檔原樣在備份裡"))
+                failWrite, failDelete, failOld, truncate, doneFail, killAt = nil, nil, nil, nil, nil, nil
+                M = reboot()
+                b = blockers(M)
+                if intact then
+                    check(not M.Health.blocked() and T.files[path .. ".state.txt"] and text(old[path]) == older,
+                        path:match("[^/]+$") .. " 斷在 " .. step .. "：故障排除後重開就合好")
+                else
+                    check(M.Health.blocked() and b.PrivateStore and not M.Registry.get(n + 1) and not M.Registry.knownNames.cid,
+                        path:match("[^/]+$") .. " 斷在 " .. step .. "：重開仍停寫，不當成合好")
+                end
+            end
+        end
+        seed()
+        M = T.boot({ beforeStart = function()
+            T.files[private], T.files[private .. ".premerge.txt"] = T.deepcopy(added), file("other")
+        end })
+        check(blockers(M).BothRoots and text(T.files[private .. ".premerge.txt"]) == "other" and text(T.files[private]) == text(added),
+            "已有別的備份：不覆蓋、停下")
+        seed()
+        M = T.boot({ beforeStart = function()
+            T.gmd[MinidoracatSafehouse.TAG] = { schemaVersion = 999, claims = {} }
+            T.files[private] = T.deepcopy(added)
+        end })
+        check(not M.Registry.ready() and text(T.files[private]) == text(added) and not T.files[private .. ".premerge.txt"], "世界格式不支援：不動檔")
+        T.section("道路檔兩根都有：開服就接好")
+        for _, case in ipairs({ "road", "plain", "lost", "guard" }) do
+            seed()
+            local plain = case == "plain" or case == "guard"   -- 已知是路就先報 ROAD，蓋掉 ROAD_FILE
+            old[roads] = file("R\t105\t105\t" .. (plain and "-" or "blends_street_01_80"))
+            local late = file("R\t105\t105\t" .. (plain and "blends_street_01_80" or "-"), "R\t106\t106\t-")
+            local first = T.deepcopy(old[roads])
+            T.boot()
+            M = reboot({ beforeStart = function()
+                T.files[roads] = T.deepcopy(late)
+                if case == "lost" or case == "guard" then T.gmd[MinidoracatSafehouse.TAG].roadWriteLost = true end
+                if case == "guard" then T.files[roads .. ".guard.txt"] = file("pending") end
+            end })
+            check(mergedTo(roads, joined(first, late), late, first) and not M.Exclusions.roadRecs, "開服就合好，不等到有人建造 " .. case)
+            T.floor(105, 105, "carpentry_02_57")
+            local who = T.player({ name = "dave", x = 105, y = 105, items = { "MinidoracatSafehouse.Deed1" } })
+            local res = T.cmd(who, "create", { rects = { { x = 100, y = 100, w = 10, h = 10 } }, deedType = "MinidoracatSafehouse.Deed1" })
+            local want = case == "plain" and "nil" or case == "guard" and "ROAD_FILE" or "ROAD"
+            check(tostring(res.code) == want or (want == "nil" and res.ok), "同一格以先記的為準、並存期間的漏記不再擋、真的寫到一半照擋 "
+                .. case .. "：" .. tostring(res.code))
+            check((M.Registry.md.roadWriteLost == true) == (case == "guard"), "漏記旗標 " .. case)
+        end
         T.section("未知來源、損毀、靜默失敗與中斷")
         for _, fault in ipairs({ "conflict", "empty", "bad", "read", "exception", "unknown", "pending", "short", "silent" }) do
             seed()
             M = T.boot({ beforeStart = function()
-                if fault == "conflict" then T.files[private] = file("1\tover\tamy\t9")
+                if fault == "conflict" then T.files[private] = file("1\tbind\tcid\t76561198000000077\tLOGIN\t1000", "1\tover\tamy\t9")
                 elseif fault == "empty" then T.files[private] = file()
                 elseif fault == "bad" then old[private].lines[2] = "1\tover\tamy\tx"
                 elseif fault == "read" then failRead = private
@@ -360,11 +565,11 @@ return function(T)
         check(M.Registry.privateUnreadable and not M.Registry.setOverride("amy", 6), "主檔成功標記失敗不能重送")
         seed()
         old[roads] = file("R\t105\t105\tblends_street_01_80")
-        M = T.boot({ beforeStart = function() T.files[roads] = file("R\t105\t105\t-") end })
+        M = T.boot({ beforeStart = function() T.files[roads] = file("other") end })
         T.floor(105, 105, "carpentry_02_57")
         local p = T.player({ name = "dave", x = 105, y = 105, items = { "MinidoracatSafehouse.Deed1" } })
         local r = T.cmd(p, "create", { rects = { { x = 100, y = 100, w = 10, h = 10 } }, deedType = "MinidoracatSafehouse.Deed1" })
-        check(r.code == "ROAD_FILE" and not M.Registry.get(41), "相反的道路紀錄：木地板不能規避限制")
+        check(r.code == "ROAD_FILE" and not M.Registry.get(41), "合不起來的道路紀錄：木地板不能規避限制")
         seed()
         local valid = isValidUserName
         isValidUserName = function(name) return name ~= "amy" and valid(name) end

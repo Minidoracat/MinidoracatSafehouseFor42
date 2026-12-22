@@ -182,6 +182,14 @@ local function roadsPath()
     return MSH.Registry.privateFile("roads-" .. string.gsub(world, "[^%w_%-]", "_") .. ".txt")
 end
 
+-- 一行紀錄：回 x, y, 圖塊名（- ＝原本不是路）；不合格回 nil
+local function roadLine(line)
+    local f = MSH.Registry.splitTabs(line)
+    local x, y = tonumber(f[2]), tonumber(f[3])
+    if f[1] == "R" and #f == 4 and MSH.isInt(x) and MSH.isInt(y) and f[4] ~= "" then return x, y, f[4] end
+    return nil
+end
+
 local function reportLost(path)
     MSH.Audit.write("ROADS_FILE", { code = "WRITE_LOST" })
     MSH.Audit.alertAdmins("ROAD_LOST", MSH.Registry.displayPath(path))
@@ -194,6 +202,12 @@ local function finishGuard(path)
     if not MSH.Registry.writeGuard(path, "ok") then return false end
     guarded = nil
     return true
+end
+
+-- 上次動地板時紀錄沒寫妥（中斷標記不是 ok）
+local function guardLeft(path)
+    local guard = MSH.Registry.readLines(path .. ".guard.txt", 2)
+    return guard ~= nil and (not guard or #guard ~= 1 or guard[1] ~= "ok")
 end
 
 -- 只有能證明還沒碰主檔的批次才重試一次；下一個 tick 前有人用到就提前重試。
@@ -213,11 +227,10 @@ local function roadStore()
     store = {}
     E.roadRecs = store
     local path, md = roadsPath(), MSH.Registry.md
-    local guard = MSH.Registry.readLines(path .. ".guard.txt", 2)
-    local lost = (md and md.roadWriteLost) or (guard ~= nil and (not guard or #guard ~= 1 or guard[1] ~= "ok"))
+    local lost = (md and md.roadWriteLost) or guardLeft(path)
     if lost then reportLost(path) end
     E.roadWritable = false
-    local lines = MSH.Registry.openLog(path, E.ROADS_MAX_LINES)
+    local lines = MSH.Registry.openLog(path, E.ROADS_MAX_LINES, nil)   -- 兩根都有的在開服時合過了（roadsMerge）
     if lines == false then
         MSH.Audit.write("ROADS_FILE", { code = "FILE_UNREADABLE" })
         MSH.Audit.alertAdmins("ROAD_FILE", MSH.Registry.displayPath(path))
@@ -226,12 +239,11 @@ local function roadStore()
     end
     local bad = 0
     for i = 1, math.min(#lines, E.ROADS_MAX_LINES) do
-        local f = MSH.Registry.splitTabs(lines[i])
-        local x, y = tonumber(f[2]), tonumber(f[3])
-        if f[1] == "R" and #f == 4 and MSH.isInt(x) and MSH.isInt(y) and f[4] ~= "" then
+        local x, y, name = roadLine(lines[i])
+        if x then
             local row = store[x] or {}
             store[x] = row
-            if row[y] == nil then row[y] = f[4] ~= "-" and f[4] end
+            if row[y] == nil then row[y] = name ~= "-" and name end
         else
             bad = bad + 1
         end
@@ -549,6 +561,18 @@ function E.status()
 end
 
 MSH.Srv.hook("tick", "roadRetry", function() if pendingRoads then roadStore() end end, nil)
+
+-- 兩根都有道路檔時在開服就合併，不留到有人建造時才搬大檔。沒合成的，照舊等第一次用到道路才報（那時管理員收得到提示）。
+MSH.Srv.hook("startup", "roadsMerge", function()
+    local R, path = MSH.Registry, roadsPath()
+    if R.readOnly or not R.bothUnmarked(path) then return end   -- 紀錄整份唯讀時先不動，等別的檔處理好
+    local merged = R.openLog(path, E.ROADS_MAX_LINES, R.appended(function(lines)
+        for _, line in ipairs(lines) do if not roadLine(line) then return false end end
+        return true
+    end))
+    -- 兩份並存期間 roadTiles 不准蓋掉沒記過的路，漏記的只會是「原本不是路」：少了只會判得更嚴，不必一直擋到還原備份
+    if merged and not guardLeft(path) then R.md.roadWriteLost = nil end
+end, nil)
 
 -- 房間資料模式開服就先開始背景掃描（MiniMap 守衛範本 addon-api.md:803-804；不呼叫也行，第一次查詢回 pending）
 MSH.Srv.hook("serverStarted", "exclusionsPrepare", function()

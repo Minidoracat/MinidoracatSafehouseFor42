@@ -227,13 +227,70 @@ local function parse(lines)
     return out
 end
 
+-- 地契確定扣掉了沒：免費的不用扣、用地契的要等到這一串目前這張地契的「背包已存」
+local function confirmed(ch)
+    return ch.head.source ~= MSH.SOURCE.DEED or ch.inv
+end
+
+-- 升級之後的那間不在存檔、同一串較低等級的那間在存檔裡活著：存檔停在升級之前（見檔頭），回傳那間舊屋
+local function upgradedFrom(ch)
+    local R, h = MSH.Registry, ch.head
+    if ch.dead or R.md.claims[h.claimId] ~= nil or R.md.tombs[h.claimId] ~= nil then return nil end
+    for id, node in pairs(ch.nodes) do
+        if R.md.claims[id] ~= nil and node.tier < h.tier then return R.md.claims[id] end
+    end
+    return nil
+end
+
+-- 這一串不重播也不會少東西：世界存檔已有它的結果、或已經放棄，而且沒有殘留的標記原生（和 J.restore 不補回的條件一致）
+local function settled(ch, idx)
+    local md, saved = MSH.Registry.md, false
+    for id, node in pairs(ch.nodes) do
+        local rec = md.claims[id]
+        if rec ~= nil and rec.createdAt ~= node.createdAt then return false end   -- 同號不同屋：不是同一個世界
+        if rec ~= nil or md.tombs[id] ~= nil then saved = true elseif idx.byClaim[id] ~= nil then return false end
+    end
+    return ch.dead or (saved and (upgradedFrom(ch) == nil or not confirmed(ch)))
+end
+
+-- 兩根都有日誌時的合併規則（Registry.openLog）：舊版 MOD 在 42.23 開服重播完舊檔、沒有要留的串，就把整份清成一行 H 寫到新根，
+-- 之後接著記，所以 H 開頭的新根取代舊根。H 只證明「那次開服看到的檔」沒有要留的：舊版第二次開服起讀不到舊根，所以舊根
+-- 每一串還要在現在的世界裡找得到著落，找不到就停下，不默默漏掉、也不自動補回。不是 H 開頭的也停下。
+local function mergeRule(new, old)
+    local R = MSH.Registry
+    local high = tonumber(string.match(new[1], "^H\t(%d+)$"))
+    if high == nil or high > R.md.nextClaimId - 1 then return nil end
+    for i = 2, #new do if string.sub(new[i], 1, 1) == "H" then return nil end end
+    local p = parse(new)
+    if p.bad > 0 then return nil end
+    for _, ch in pairs(p.chains) do
+        if not ch.dead and ch.head.claimId <= high then return nil end   -- 清檔之後才建的號碼一定比 H 大
+    end
+    if old == nil then return new end
+    local q, idx, was = parse(old), MSH.Native.index(), {}
+    if q.bad > 0 or q.high > high then return nil end
+    for id in pairs(q.ids) do if id > high then return nil end end
+    for _, ch in pairs(q.chains) do
+        if not settled(ch, idx) then return nil end
+        for id in pairs(ch.nodes) do was[id] = ch end
+    end
+    for _, ch in pairs(p.chains) do
+        for id, node in pairs(ch.nodes) do   -- 重新框選舊檔裡的屋，新根會再記一次那間：和世界、舊根都要是同一間
+            local rec, before = R.md.claims[id], was[id]
+            if (rec and rec.createdAt ~= node.createdAt)
+                or (before and (before.dead or before.nodes[id].createdAt ~= node.createdAt)) then return nil end
+        end
+    end
+    return new
+end
+
 -- startup order 10：讀檔、抬 nextClaimId（必須在 Migration order 11 的 allocId 之前）。
 -- 超過 MAX_LINES 時只讀得到前段，照前段補可能補到後段已經放棄的屋：只抬 claimId，不補也不改檔
 function J.load()
     J.parsed = nil
     local R = MSH.Registry
     if not R.ready() then return end
-    local lines = R.openLog(J.path(), J.MAX_LINES)
+    local lines = R.openLog(J.path(), J.MAX_LINES, mergeRule)
     if not lines then
         MSH.Audit.write("JOURNAL_CHECK", { code = "FILE_UNREADABLE" })
         return R.blockRecovery(J.path())
@@ -266,11 +323,6 @@ local function newRecord(node, lifecycle)
     return MSH.Registry.newRecord({ claimId = node.claimId, rects = node.rects,
         title = MSH.cleanTitle(node.title) or node.owner, owner = node.owner, source = node.source,
         deedTier = node.tier, createdAt = node.createdAt, lifecycle = lifecycle })
-end
-
--- 地契確定扣掉了沒：免費的不用扣、用地契的要等到這一串目前這張地契的「背包已存」
-local function confirmed(ch)
-    return ch.head.source ~= MSH.SOURCE.DEED or ch.inv
 end
 
 -- 照最後那一間寫回紀錄；回傳紀錄與「地契確定扣掉了沒」（不合格回 nil）。
@@ -325,16 +377,6 @@ local function retire(ch, idx, now, keepId, keepSaved)
         end
     end
     return n
-end
-
--- 升級之後的那間不在存檔、同一串較低等級的那間在存檔裡活著：存檔停在升級之前（見檔頭），回傳那間舊屋
-local function upgradedFrom(ch)
-    local R, h = MSH.Registry, ch.head
-    if ch.dead or R.md.claims[h.claimId] ~= nil or R.md.tombs[h.claimId] ~= nil then return nil end
-    for id, node in pairs(ch.nodes) do
-        if R.md.claims[id] ~= nil and node.tier < h.tier then return R.md.claims[id] end
-    end
-    return nil
 end
 
 -- startup order 15：見檔頭

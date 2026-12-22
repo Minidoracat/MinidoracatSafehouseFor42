@@ -556,12 +556,24 @@ local function applyLine(state, line)
     return true
 end
 
+-- 給 R.appended：整份合格才合併；時間取自 bind 行（名額、重生點行沒有時間）
+local function privateCheck(lines)
+    local state, first, last = { knownNames = {}, overrides = {}, spawns = {}, spawnSeen = {} }, nil, nil
+    for _, line in ipairs(lines) do
+        if not applyLine(state, line) then return false end
+        local f = R.splitTabs(line)
+        local at = f[2] == "bind" and tonumber(f[6]) or nil
+        if at then first, last = math.min(first or at, at), math.max(last or at, at) end
+    end
+    return true, first, last
+end
+
 -- 整份通過才採用，不讓前半份的名額或重生點在壞檔時生效。
 function R.loadPrivate()
     R.privateUnreadable, R.privateBad = true, 0
     R.namesVersion = (R.namesVersion or 0) + 1
     local path = R.privatePath()
-    local lines = R.openLog(path, 200000)
+    local lines = R.openLog(path, 200000, not R.readOnly and R.appended(privateCheck) or nil)   -- 世界格式不支援時不動檔
     if lines and #lines <= 200000 then
         local state = { knownNames = {}, overrides = {}, spawns = {}, spawnSeen = {} }
         for _, line in ipairs(lines) do
@@ -762,19 +774,98 @@ local function inspect(path, lines)
 end
 
 -- 兩根都有主檔、兩邊都沒有提交記號：可能是舊版 MOD 在 42.23 寫的（追加或整份改寫，含寫到一半的空檔、半行），
--- 新根存在時讀不到舊根，不能猜哪份完整：停寫，由管理員離線核對後移走不採用的那一份（README「兩處都有資料」）。
-local function bothUnmarked(path)
-    local marker = statePath(path)
-    return atDestination(path) == true and present("Lua/", path) == true
-        and atDestination(marker) == false and present("Lua/", marker) == false
+-- 能確定怎麼合的由 mergeRoots 合成一份，其餘停寫，由管理員離線核對後移走不採用的那一份（README「兩處都有資料」）。
+function R.bothUnmarked(path)
+    local ok, both = pcall(function()
+        local marker = statePath(path)
+        return atDestination(path) == true and present("Lua/", path) == true
+            and atDestination(marker) == false and present("Lua/", marker) == false
+    end)
+    return ok and both
 end
 
--- 缺檔回空表；不可信回 false；超限多回一行供稽核，但不開放寫入。
-function R.openLog(path, max)
+local function same(a, b)
+    if #a ~= #b then return false end
+    for i, line in ipairs(a) do if line ~= b[i] then return false end end
+    return true
+end
+
+local function verified(path, lines)
+    if not R.writeLines(path, lines, false) or atDestination(path) ~= true then return false end
+    local back = R.readLines(path, #lines + 1)
+    return back and same(lines, back) or false
+end
+
+-- 追加檔的合併規則（給 openLog 的 combine）：舊檔接新檔。check(lines) 回 合不合格, 最早時間, 最晚時間（沒有時間回 nil）。
+-- 舊檔有比新檔更晚的紀錄＝中途退回 42.22 寫過，先後不明就不合；沒有時間的行看不出來，照追加順序。
+-- 新檔開頭就是整份舊檔（有人手動複製過）：新檔已經完整，不再接一次。
+function R.appended(check)
+    return function(new, old)
+        local ok, first = check(new)
+        if not ok or old == nil then return ok end
+        local good, _, last = check(old)
+        if not good then return nil end
+        local n, k = #old, 0
+        while k < n and old[k + 1] == new[k + 1] do k = k + 1 end
+        if k == n then return new end
+        if first and last and last > first then return nil end
+        for i, line in ipairs(new) do old[n + i] = line end
+        return old
+    end
+end
+
+-- 刪掉新根才讀得到舊根（delete 只碰新根）。先另存新根原樣（.premerge.txt），再寫未完成記號：之後任何一步中斷，下次開服
+-- inspect 都因記號對不上而停寫，不會只讀到舊檔或半份。combine(new, nil) 先看新根合不合格，combine(new, old) 回合併後的行；
+-- 不能確定就回 nil，把新根寫回去、照舊停下。舊根全程不動。成不成功由呼叫端看磁碟（bothUnmarked、inspect）。
+local function mergeRoots(path, max, combine)
+    local storage, marker, backup = getModStorage(), statePath(path), path .. ".premerge.txt"
+    local function whole(p, limit)
+        local lines = R.readLines(p, limit + 1)
+        if not lines or #lines == 0 or #lines > limit or not fileSize(p) then return nil end
+        return lines
+    end
+    local function save(p, lines) return verified(p, lines) and fileSize(p) ~= nil end
+    local new = whole(path, max)
+    if not new or not combine(new, nil) then return end   -- Kahlua 不補 nil
+    if atDestination(backup) then
+        local kept = whole(backup, max)
+        if not kept or not same(kept, new) then return end   -- 別次留下的備份不覆蓋
+    elseif not save(backup, new) then
+        storage:delete(backup)
+        return
+    end
+    if not save(marker, { "merge-pending" }) then
+        storage:delete(marker)
+        return
+    end
+    storage:delete(path)
+    local left = atDestination(path)
+    if left ~= false then
+        if left == true then storage:delete(marker) end   -- 刪不掉：兩份都還是原樣
+        return
+    end
+    local old = whole(path, max - #new)
+    local count = old and #old
+    local ok, merged = pcall(function() return old and combine(new, old) end)
+    if not ok or not merged then
+        if save(path, new) then storage:delete(marker) end
+        return
+    end
+    if not save(path, merged) or not save(marker, { "ok:" .. fileSize(path) }) then return end
+    MSH.log("storage merged: " .. ROOT .. path .. " (Lua/ " .. count .. " lines + " .. #new .. " newer lines -> " .. #merged
+        .. "); Lua/ copy left untouched, previous new copy kept as .premerge.txt")
+    MSH.Audit.write("STORAGE_MERGED", { detail = path .. " old=" .. count .. " new=" .. #new .. " now=" .. #merged })
+end
+
+-- 缺檔回空表；不可信回 false；超限多回一行供稽核，但不開放寫入。combine：兩根都有時的合併規則（mergeRoots），不給就停寫。
+function R.openLog(path, max, combine)
     logs[path] = nil
     R.bothRoots[path] = nil
-    local both, unmarked = pcall(bothUnmarked, path)
-    if both and unmarked then
+    if combine and R.bothUnmarked(path) then
+        local ok, err = pcall(mergeRoots, path, max, combine)
+        if not ok then MSH.log("storage merge failed: " .. path .. ": " .. tostring(err)) end
+    end
+    if R.bothUnmarked(path) then
         R.bothRoots[path] = true
         MSH.log("storage conflict: " .. ROOT .. path .. " and Lua/" .. path
             .. " both exist without a commit marker; writes stopped. Stop the server, back up both, check offline and keep one copy")
@@ -792,14 +883,6 @@ function R.openLog(path, max)
     log.count, log.max = lines and #lines or 0, max
     logs[path] = log
     return lines or {}
-end
-
-local function verified(path, lines)
-    if not R.writeLines(path, lines, false) or atDestination(path) ~= true then return false end
-    local back = R.readLines(path, #lines + 1)
-    if not back or #back ~= #lines then return false end
-    for i, line in ipairs(lines) do if line ~= back[i] then return false end end
-    return true
 end
 
 function R.writeGuard(path, value)
