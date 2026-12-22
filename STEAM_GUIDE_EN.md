@@ -236,9 +236,7 @@ Admins can draw two kinds of zones in the admin panel:
 [/list]
 === 🧰 Sharing and permissions
 {{img:blocked.gif}}
-[i]Someone you haven't shared with stops at the edge and can't come in.[/i]
-{{img:enter.gif}}
-[i]Once you share it, the same player walks right in.[/i]
+[i]Someone you haven't shared with stops at the edge and can't come in. Once you share it, the same player walks right in.[/i]
 Select a safehouse in the manager window and open "Members & sharing". To add someone new: pick permissions first, then press "Share with player" or "Share with faction".
 [table]
 [tr][th]Permission[/th][th]Allows[/th][/tr]
@@ -379,8 +377,10 @@ Pick a safehouse in the manager window and press "Find items" next to its name t
 [*] [b]Walk over for these[/b]: items in vehicles or worn by mannequins have to be taken in person through the loot window; "Walk there" can take you there.
 [/list]
 === 🧰 Vehicles can't drive in
+{{img:car-blocked.gif}}
+[i]Magenta marks someone else's safehouse. The driver isn't allowed in, so the car stops before the edge. The color only shows if the server allows it (off by default); the car is stopped either way.[/i]
 [list]
-[*] [b]Who gets stopped[/b]: if anyone in the vehicle can't enter that safehouse (passengers included), the vehicle stops before the edge; a towed trailer is stopped too.
+[*] [b]Who gets stopped[/b]: any vehicle with someone aboard who can't enter that safehouse (passengers included); a towed trailer is stopped too.
 [*] [b]Message[/b]: tells you whether it's you or someone aboard who can't enter.
 [*] [b]Already parked inside[/b]: you can drive it out, just not further in.
 [*] [b]Still allowed in[/b]: owners, people on the share list and admins. This applies to every safehouse, including ones this mod didn't create.
