@@ -5,6 +5,7 @@
 # key 的個數後面有 v＝被呼叫的函式有 ...：--rebase-args 不會加這種行，只保留手寫的（確定呼叫的不是
 # 那個函式才寫，另加一行 # 註明是哪個 key 與查證依據）。
 # getActivatedMods() 回 Java 清單，list:get(i) 並非 SlotsWindow.get（42.23 LuaManager.java:7380）。
+# Mirror.lua 的 get：SafeHouse.getSafehouseList() 回 Java 清單，也不是 SlotsWindow.get（42.23 SafeHouse.java:652-654）。
 2	client/MinidoracatSafehouse/AdminPanel.lua|boolField|3<5
 2	client/MinidoracatSafehouse/AdminPanel.lua|cell|4<5
 1	client/MinidoracatSafehouse/AdminPanel.lua|codeText|1<2
