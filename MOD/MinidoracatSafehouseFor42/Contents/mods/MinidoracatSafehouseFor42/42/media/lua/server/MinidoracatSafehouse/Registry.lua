@@ -798,7 +798,7 @@ end
 
 -- 追加檔的合併規則（給 openLog 的 combine）：舊檔接新檔。check(lines) 回 合不合格, 最早時間, 最晚時間（沒有時間回 nil）。
 -- 舊檔有比新檔更晚的紀錄＝中途退回 42.22 寫過，先後不明就不合；沒有時間的行看不出來，照追加順序。
--- 新檔開頭就是整份舊檔（有人手動複製過）：新檔已經完整，不再接一次。
+-- 有人手動複製過：新檔開頭就是整份舊檔時它已經完整，不再接一次；新檔只是舊檔的前段（連時間都一樣）就不合。
 function R.appended(check)
     return function(new, old)
         local ok, first = check(new)
@@ -808,7 +808,7 @@ function R.appended(check)
         local n, k = #old, 0
         while k < n and old[k + 1] == new[k + 1] do k = k + 1 end
         if k == n then return new end
-        if first and last and last > first then return nil end
+        if first and (k == #new or (last and last > first)) then return nil end
         for i, line in ipairs(new) do old[n + i] = line end
         return old
     end
@@ -816,7 +816,7 @@ end
 
 -- 刪掉新根才讀得到舊根（delete 只碰新根）。先另存新根原樣（.premerge.txt），再寫未完成記號：之後任何一步中斷，下次開服
 -- inspect 都因記號對不上而停寫，不會只讀到舊檔或半份。combine(new, nil) 先看新根合不合格，combine(new, old) 回合併後的行；
--- 不能確定就回 nil，把新根寫回去、照舊停下。舊根全程不動。成不成功由呼叫端看磁碟（bothUnmarked、inspect）。
+-- 不能確定就回 nil，把新根寫回去、刪掉備份、照舊停下。舊根全程不動。成不成功由呼叫端看磁碟（bothUnmarked、inspect）。
 local function mergeRoots(path, max, combine)
     local storage, marker, backup = getModStorage(), statePath(path), path .. ".premerge.txt"
     local function whole(p, limit)
@@ -824,34 +824,39 @@ local function mergeRoots(path, max, combine)
         if not lines or #lines == 0 or #lines > limit or not fileSize(p) then return nil end
         return lines
     end
-    local function save(p, lines) return verified(p, lines) and fileSize(p) ~= nil end
+    local function save(p, lines) return verified(p, lines) and fileSize(p) end
+    local function undo()   -- 主檔是原樣時才叫
+        storage:delete(marker)
+        storage:delete(backup)
+    end
     local new = whole(path, max)
     if not new or not combine(new, nil) then return end   -- Kahlua 不補 nil
     if atDestination(backup) then
         local kept = whole(backup, max)
-        if not kept or not same(kept, new) then return end   -- 別次留下的備份不覆蓋
+        if not kept or not same(kept, new) then   -- 別次留下的備份不覆蓋
+            MSH.log("storage merge skipped, move this older backup away first: " .. ROOT .. backup)
+            return
+        end
     elseif not save(backup, new) then
-        storage:delete(backup)
-        return
+        return undo()
     end
-    if not save(marker, { "merge-pending" }) then
-        storage:delete(marker)
-        return
-    end
+    if not save(marker, { "merge-pending" }) then return undo() end
     storage:delete(path)
     local left = atDestination(path)
     if left ~= false then
-        if left == true then storage:delete(marker) end   -- 刪不掉：兩份都還是原樣
+        if left == true then undo() end   -- 刪不掉：兩份都還是原樣
         return
     end
-    local old = whole(path, max - #new)
+    local old = whole(path, max)
     local count = old and #old
     local ok, merged = pcall(function() return old and combine(new, old) end)
-    if not ok or not merged then
-        if save(path, new) then storage:delete(marker) end
+    if not ok then MSH.log("storage merge failed: " .. path .. ": " .. tostring(merged)) end
+    if not ok or not merged or #merged > max then
+        if save(path, new) then undo() end
         return
     end
-    if not save(path, merged) or not save(marker, { "ok:" .. fileSize(path) }) then return end
+    local size = save(path, merged)
+    if not size or not save(marker, { "ok:" .. size }) then return end
     MSH.log("storage merged: " .. ROOT .. path .. " (Lua/ " .. count .. " lines + " .. #new .. " newer lines -> " .. #merged
         .. "); Lua/ copy left untouched, previous new copy kept as .premerge.txt")
     MSH.Audit.write("STORAGE_MERGED", { detail = path .. " old=" .. count .. " new=" .. #new .. " now=" .. #merged })
@@ -874,7 +879,8 @@ function R.openLog(path, max, combine)
     end
     local lines = R.readLines(path, max + 1)
     if lines == false or (lines and #lines == 0) then return false end
-    if lines and #lines > max then return lines end
+    -- 合併斷在刪掉新根之後，讀到的是還沒確認的舊根：不當成一般的超長檔放行
+    if lines and #lines > max and (R.readLines(statePath(path), 2) or {})[1] ~= "merge-pending" then return lines end
     local ok, log = pcall(inspect, path, lines)
     if not ok or not log then
         MSH.log("storage conflict or incomplete write; check both roots and " .. statePath(path))

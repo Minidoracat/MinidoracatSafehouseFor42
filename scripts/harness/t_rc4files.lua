@@ -254,6 +254,9 @@ return function(T)
                 and (at == 1233) == conflictLogged(private), "舊檔有更晚的紀錄就停下，同一時刻照接 " .. at)
         end
         seed()
+        M = T.boot({ beforeStart = function() T.files[private] = file(old[private].lines[1], old[private].lines[2]) end })
+        check(blockers(M).BothRoots and #T.files[private].lines == 2, "新檔只是舊檔的前段：不當成後來新增的，停下")
+        seed()
         whole = joined(old[private], added)
         M = T.boot({ beforeStart = function() T.files[private] = T.deepcopy(whole) end })
         check(mergedTo(private, whole, whole, before2) and M.Registry.override("amy") == 6, "新檔開頭就是整份舊檔：直接用新檔")
@@ -325,6 +328,14 @@ return function(T)
             ["新檔不是清過的"] = { function(high) return file("C\t" .. high + 1 .. "\t" .. high + 1 .. "\tdave\t1\tfree\t1700000001000\t800,800,6,6,-\tD") end },
             ["新檔有孤立的放棄行"] = { function(high) return file("H\t" .. high, "X\t" .. high + 1) end },
             ["新檔把舊屋當成新建"] = { function(high) return file("H\t" .. high, C4, "I\t4") end },
+            ["新檔放棄了清檔前的屋"] = { function(high) return file("H\t" .. high, C4, "I\t4", "X\t4") end },
+            ["重新框選前後不是同一間屋"] = { function(high)
+                return file("H\t" .. high, C4, "I\t4", "C\t" .. high + 1 .. "\t4\tbob\t2\tdeed\t1700000000001\t900,900,12,10,-\tBob\t1", "I\t4")
+            end },
+            ["重新框選的來源世界裡沒有"] = { function(high)
+                return file("H\t" .. high, "C\t2\t2\tamy\t1\tdeed\t1600000000000\t600,600,6,6,-\tA", "I\t2",
+                    "C\t" .. high + 1 .. "\t2\tamy\t1\tdeed\t1600000000000\t600,600,8,6,-\tA\t1")
+            end },
             ["同號不同屋"] = { function(high) return file("H\t" .. high) end, function() return file("H\t3", (C4:gsub("1700000000000", "1690000000000")), "I\t4") end },
             ["重新框選的來源和世界不同"] = { function(high)
                 local f = redraw(high)
@@ -364,6 +375,7 @@ return function(T)
                 error("rule failed (harness)")
             end
         end })
+        check(printed("storage merge failed: " .. journal) and not T.files[journal .. ".premerge.txt"], "合併規則丟錯：console 寫出原因、不留備份")
         check(not M.Registry.ready() and blockers(M).BothRoots and text(T.files[journal]) == "H\t" .. n and not T.files[journal .. ".state.txt"]
             and T.houseOf("legacy") ~= nil and M.Registry.md.nextClaimId == n + 1, "合併規則丟錯：放回新檔、停下、不接管")
         T.section("合併途中失敗或當機：不讀半份、不只讀舊檔")
@@ -388,7 +400,8 @@ return function(T)
                 local b = blockers(M)
                 check((path == private and M.Registry.privateUnreadable or path == journal and not M.Registry.ready())
                     and (b.BothRoots == true) == intact and (b.PrivateStore == true) == not intact and text(old[path]) == older
-                    and (not intact or (text(T.files[path]) == text(newer) and not T.files[path .. ".state.txt"]))
+                    and (not intact or (text(T.files[path]) == text(newer) and not T.files[path .. ".state.txt"]
+                        and not T.files[path .. ".premerge.txt"]))
                     and (intact or text(T.files[path .. ".premerge.txt"]) == text(newer)),
                     path:match("[^/]+$") .. " 斷在 " .. step .. "：停寫、" .. (intact and "兩份都是原樣" or "新檔原樣在備份裡"))
                 failWrite, failDelete, failOld, truncate, doneFail, killAt = nil, nil, nil, nil, nil, nil
@@ -403,10 +416,43 @@ return function(T)
                 end
             end
         end
+        -- 行數上限：採用新檔的只看新檔，接起來的看總和；斷在刪掉新根之後，讀到的超長舊根不能放行
+        for _, case in ipairs({ "fits", "replace", "over", "crash" }) do
+            n = played(function(high) return file("H\t" .. high) end, case == "crash" and function()
+                return file("H\t3", "C\t999\t999\tzoe\t1\tfree\t1700000000000\t700,700,6,6,-\tZ", C4, "I\t4", "X\t999")
+            end or nil)
+            local path = (case == "fits" or case == "over") and roads or journal
+            if path == roads then T.files[roads] = file("R\t106\t106\t-") else old[roads] = nil end
+            if case == "crash" then killAt = journal end
+            local limit = function()
+                local X = MinidoracatSafehouse
+                X.Exclusions.ROADS_MAX_LINES = case == "fits" and 4 or 3
+                X.Journal.MAX_LINES = case == "crash" and 4 or 5
+            end
+            M = reboot({ beforeStart = limit })
+            local ok = case == "fits" or case == "replace"
+            check((T.files[path .. ".state.txt"] ~= nil and text(T.files[path .. ".state.txt"]):sub(1, 3) == "ok:") == ok, "行數上限 " .. case)
+            if case == "over" then check(M.Registry.bothUnmarked(roads) and text(T.files[roads]) == "R\t106\t106\t-", "接起來超過上限：兩份不動") end
+            if case == "crash" then
+                killAt = nil
+                M = reboot({ beforeStart = limit })
+                check(not M.Registry.ready() and M.Registry.md.nextClaimId == n + 1 and text(T.files[journal .. ".state.txt"]) == "merge-pending",
+                    "斷在刪掉新根之後、舊根超長：不讀前段、不抬編號")
+            end
+        end
+        -- 逐檔提交：名冊合好、日誌合不起來，重開不再接一次名冊
+        played(function(high) return file("H\t" .. high) end, function() return file("H\t3", C4, "I\t4", "C\t6\t6\tzoe\t1\tfree\t1700000000000\t700,700,6,6,-\tZ") end)
+        T.files[private] = T.deepcopy(added)
+        for i = 1, 2 do
+            M = reboot()
+            check(not M.Registry.ready() and blockers(M).BothRoots and not M.Registry.privateUnreadable
+                and mergedTo(private, joined(before2, added), added, before2) and not T.files[journal .. ".state.txt"], "名冊合好、日誌停下，重開不重接 #" .. i)
+        end
         seed()
         M = T.boot({ beforeStart = function()
             T.files[private], T.files[private .. ".premerge.txt"] = T.deepcopy(added), file("other")
         end })
+        check(printed("storage merge skipped"), "已有別的備份：console 說要移走哪個檔")
         check(blockers(M).BothRoots and text(T.files[private .. ".premerge.txt"]) == "other" and text(T.files[private]) == text(added),
             "已有別的備份：不覆蓋、停下")
         seed()
@@ -416,26 +462,39 @@ return function(T)
         end })
         check(not M.Registry.ready() and text(T.files[private]) == text(added) and not T.files[private .. ".premerge.txt"], "世界格式不支援：不動檔")
         T.section("道路檔兩根都有：開服就接好")
-        for _, case in ipairs({ "road", "plain", "lost", "guard" }) do
+        for _, case in ipairs({ "road", "plain", "lost", "guard", "tile" }) do
             seed()
-            local plain = case == "plain" or case == "guard"   -- 已知是路就先報 ROAD，蓋掉 ROAD_FILE
-            old[roads] = file("R\t105\t105\t" .. (plain and "-" or "blends_street_01_80"))
-            local late = file("R\t105\t105\t" .. (plain and "blends_street_01_80" or "-"), "R\t106\t106\t-")
-            local first = T.deepcopy(old[roads])
+            old[roads] = file("R\t105\t105\t" .. (case == "road" and "blends_street_01_80" or case == "tile" and "blends_street_01_8" or "-"))
+            local late = file("R\t105\t105\t" .. (case == "road" and "-" or "blends_street_01_80"), "R\t106\t106\t-")
+            local first, stays = T.deepcopy(old[roads]), case == "guard" or case == "tile"
             T.boot()
             M = reboot({ beforeStart = function()
                 T.files[roads] = T.deepcopy(late)
                 if case == "lost" or case == "guard" then T.gmd[MinidoracatSafehouse.TAG].roadWriteLost = true end
                 if case == "guard" then T.files[roads .. ".guard.txt"] = file("pending") end
             end })
-            check(mergedTo(roads, joined(first, late), late, first) and not M.Exclusions.roadRecs, "開服就合好，不等到有人建造 " .. case)
+            check(not M.Exclusions.roadRecs and (stays and text(T.files[roads]) == text(late) and not T.files[roads .. ".state.txt"]
+                or not stays and mergedTo(roads, joined(first, late), late, first)), "開服就合好、寫到一半或圖塊認不得的不動 " .. case)
             T.floor(105, 105, "carpentry_02_57")
             local who = T.player({ name = "dave", x = 105, y = 105, items = { "MinidoracatSafehouse.Deed1" } })
             local res = T.cmd(who, "create", { rects = { { x = 100, y = 100, w = 10, h = 10 } }, deedType = "MinidoracatSafehouse.Deed1" })
-            local want = case == "plain" and "nil" or case == "guard" and "ROAD_FILE" or "ROAD"
-            check(tostring(res.code) == want or (want == "nil" and res.ok), "同一格以先記的為準、並存期間的漏記不再擋、真的寫到一半照擋 "
-                .. case .. "：" .. tostring(res.code))
+            if case == "plain" or case == "lost" then check(res.ok, "先記的是「原本不是路」、漏記已解除：建得起來 " .. case)
+            else check(res.code == (case == "road" and "ROAD" or "ROAD_FILE"), "照擋 " .. case .. "：" .. tostring(res.code)) end
             check((M.Registry.md.roadWriteLost == true) == (case == "guard"), "漏記旗標 " .. case)
+            if case == "lost" then
+                -- 世界還沒存到解除就當機：旗標回來，重開照樣解除；之後真的漏記就不再解除
+                T.gmd[MinidoracatSafehouse.TAG].roadWriteLost = true
+                M = reboot()
+                check(not M.Registry.md.roadWriteLost, "存檔前當機：重開照樣解除")
+                T.floor(120, 120, "blends_street_01_80")
+                local tiles = M.Exclusions.roadTiles({ 120, 120 })
+                T.floor(120, 120, "carpentry_02_57")
+                failWrite = roads
+                M.Exclusions.keepRoads(tiles)
+                failWrite = nil
+                check(M.Registry.md.roadWriteLost and text(T.files[roads .. ".guard.txt"]) == "pending" and reboot().Registry.md.roadWriteLost,
+                    "合好之後真的漏記：重開不解除")
+            end
         end
         T.section("未知來源、損毀、靜默失敗與中斷")
         for _, fault in ipairs({ "conflict", "empty", "bad", "read", "exception", "unknown", "pending", "short", "silent" }) do

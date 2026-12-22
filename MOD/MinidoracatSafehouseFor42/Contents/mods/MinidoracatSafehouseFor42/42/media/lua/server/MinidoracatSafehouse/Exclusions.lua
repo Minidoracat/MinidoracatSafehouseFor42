@@ -204,10 +204,11 @@ local function finishGuard(path)
     return true
 end
 
--- 上次動地板時紀錄沒寫妥（中斷標記不是 ok）
+-- 上次動地板時紀錄沒寫妥（中斷標記不是 ok；merged 見 roadsMerge）。回 沒寫妥, 標記內容
 local function guardLeft(path)
     local guard = MSH.Registry.readLines(path .. ".guard.txt", 2)
-    return guard ~= nil and (not guard or #guard ~= 1 or guard[1] ~= "ok")
+    local text = guard and #guard == 1 and guard[1]
+    return guard ~= nil and text ~= "ok" and text ~= "merged", text
 end
 
 -- 只有能證明還沒碰主檔的批次才重試一次；下一個 tick 前有人用到就提前重試。
@@ -562,16 +563,25 @@ end
 
 MSH.Srv.hook("tick", "roadRetry", function() if pendingRoads then roadStore() end end, nil)
 
+local function roadsCheck(lines)
+    for _, line in ipairs(lines) do
+        local x, _, name = roadLine(line)
+        if not x or (name ~= "-" and not E.classify(name)) then return false end
+    end
+    return true
+end
+
 -- 兩根都有道路檔時在開服就合併，不留到有人建造時才搬大檔。沒合成的，照舊等第一次用到道路才報（那時管理員收得到提示）。
+-- 兩份並存期間 roadTiles 不准蓋掉沒記過的路，漏記的（roadWriteLost）只會是「原本不是路」：少了只會判得更嚴，合好就解除。
+-- 旗標跟著世界存檔，存檔前當機會跟著回來，所以記在中斷標記（merged）、每次開服照做；之後動到路時標記會先改成 pending。
 MSH.Srv.hook("startup", "roadsMerge", function()
     local R, path = MSH.Registry, roadsPath()
-    if R.readOnly or not R.bothUnmarked(path) then return end   -- 紀錄整份唯讀時先不動，等別的檔處理好
-    local merged = R.openLog(path, E.ROADS_MAX_LINES, R.appended(function(lines)
-        for _, line in ipairs(lines) do if not roadLine(line) then return false end end
-        return true
-    end))
-    -- 兩份並存期間 roadTiles 不准蓋掉沒記過的路，漏記的只會是「原本不是路」：少了只會判得更嚴，不必一直擋到還原備份
-    if merged and not guardLeft(path) then R.md.roadWriteLost = nil end
+    if R.readOnly or guardLeft(path) then return end   -- 紀錄整份唯讀、或上次動地板沒寫妥：保全現場
+    if R.bothUnmarked(path) and R.openLog(path, E.ROADS_MAX_LINES, R.appended(roadsCheck)) and R.md.roadWriteLost then
+        R.writeGuard(path, "merged")
+    end
+    local _, guard = guardLeft(path)
+    if guard == "merged" then R.md.roadWriteLost = nil end
 end, nil)
 
 -- 房間資料模式開服就先開始背景掃描（MiniMap 守衛範本 addon-api.md:803-804；不呼叫也行，第一次查詢回 pending）

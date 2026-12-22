@@ -264,7 +264,7 @@ local function mergeRule(new, old)
     local p = parse(new)
     if p.bad > 0 then return nil end
     for _, ch in pairs(p.chains) do
-        if not ch.dead and ch.head.claimId <= high then return nil end   -- 清檔之後才建的號碼一定比 H 大
+        if ch.head.claimId <= high then return nil end   -- 清檔之後才建的號碼一定比 H 大
     end
     if old == nil then return new end
     local q, idx, was = parse(old), MSH.Native.index(), {}
@@ -275,11 +275,14 @@ local function mergeRule(new, old)
         for id in pairs(ch.nodes) do was[id] = ch end
     end
     for _, ch in pairs(p.chains) do
+        local known = ch.dead or ch.root > high
         for id, node in pairs(ch.nodes) do   -- 重新框選舊檔裡的屋，新根會再記一次那間：和世界、舊根都要是同一間
             local rec, before = R.md.claims[id], was[id]
-            if (rec and rec.createdAt ~= node.createdAt)
+            if node.createdAt ~= ch.head.createdAt or (rec and rec.createdAt ~= node.createdAt)
                 or (before and (before.dead or before.nodes[id].createdAt ~= node.createdAt)) then return nil end
+            known = known or rec ~= nil or R.md.tombs[id] ~= nil
         end
+        if not known then return nil end   -- 清檔前就有的屋，世界裡卻整串找不到：不是同一個時間點的世界
     end
     return new
 end
