@@ -335,6 +335,11 @@ return function(T)
         T.files[journal], T.files[journal .. ".state.txt"], T.files[journal .. ".premerge.txt"] = rebound(n), nil, nil
         M = reboot()
         check(M.Registry.ready() and M.Registry.get(n + 1), "補回後又改綁、已存進世界：照收")
+        played(function(high)
+            return file("H\t" .. high, C4, "I\t4", "C\t" .. high + 1 .. "\t4\tbob\t1\tdeed\t1700000000000\t900,900,12,10,-\tBob\t1")
+        end)
+        M = reboot()
+        check(M.Registry.ready() and M.Registry.get(4).owner == "amy", "改綁後同級重新框選、世界停在改綁前：照收，原屋不動")
         for name, case in pairs({
             ["舊檔的編號比新檔大"] = { function(high) return file("H\t" .. high) end, function(high) return file("H\t" .. high + 1) end },
             ["舊檔有比新檔更新的屋"] = { function(high) return file("H\t" .. high) end,
@@ -566,8 +571,13 @@ return function(T)
                 rollback()
                 T.files[backup] = nil
                 check(reboot().Registry.md.roadWriteLost, "沒合併過的不解除")
-                T.files[state], T.files[backup] = file("merge-pending"), kept
-                check(reboot().Registry.md.roadWriteLost, "合到一半的不解除")
+                T.files[backup] = kept
+                for i, line in ipairs({ "merge-pending", "ok:", "ok:1", ok.lines[1] }) do
+                    T.files[state] = file(line)
+                    T.files[state].noLF = i == 4
+                    local md = reboot().Registry.md
+                    check(md.roadWriteLost and not md.roadMerged, "合到一半、記號沒寫完或對不上的不解除 " .. i)
+                end
                 T.files[state] = ok
                 reboot()
                 T.gmd[MinidoracatSafehouse.TAG].roadWriteLost = true
