@@ -40,11 +40,17 @@ local function localHouses()
     return MSH.toArray(SafeHouse.getSafehouseList())
 end
 
--- 記住清單現在的樣子（間數與第一間是哪個物件）：onTick 用來發現沒有事件的變動
+-- 記住清單現在的樣子（間數與第一間是哪個物件）；changed＝之後被換過、還沒處理（登入那份清單沒有事件，見 onTick）
 local function snap()
     local l = SafeHouse.getSafehouseList()
     M.size = l:size()
     M.head = M.size > 0 and l:get(0) or nil
+end
+
+local function changed()
+    local l = SafeHouse.getSafehouseList()
+    local size = l:size()
+    return size ~= M.size or (size > 0 and l:get(0) ~= M.head)
 end
 
 -- 先收集再逐一移除（native2-mp removeOwned）。客戶端 removeSafeHouse 會同步觸發 OnSafehousesChanged
@@ -55,12 +61,13 @@ local function removeWhere(match, arg)
         if match(h, arg) then hit[#hit + 1] = h end
     end
     if #hit == 0 then return 0 end
+    local pending = changed()   -- 清單剛被換掉、還沒處理：移除完不記新樣子，留給 onTick 補觸發
     M.purging = true
     local ok, err = pcall(function()
         for _, h in ipairs(hit) do SafeHouse.removeSafeHouse(h) end
     end)
     M.purging = false
-    snap()
+    if not pending then snap() end
     if not ok then MSH.log("mirror remove failed: " .. tostring(err)) end
     return #hit
 end
@@ -79,11 +86,12 @@ local function removeWithTomb(claimId, now)
     removeOwned(claimId)
 end
 
--- remove delta 序號：每次伺服器 boot（含熱重載）一組。換 bootId 就重設基準、回 false；上一個 boot 晚到的封包不把基準換回去
+-- remove delta 序號：每次伺服器 boot（含熱重載）一組。換 bootId 就重設基準、回 false；bootId 是開機當下的毫秒（Native.lua，
+-- 都是 13 位，字串直接比大小），比基準舊的是晚到的封包，不把基準換回去
 local function sameBoot(bootId, seq)
-    if type(bootId) ~= "string" or not MSH.isInt(seq) or bootId == M.oldBoot then return false end
+    if type(bootId) ~= "string" or not MSH.isInt(seq) then return false end
     if bootId == M.bootId then return true end
-    M.oldBoot, M.bootId, M.seq = M.bootId, bootId, seq
+    if M.bootId == nil or bootId > M.bootId then M.bootId, M.seq = bootId, seq end
     return false
 end
 
@@ -112,18 +120,19 @@ function M.onForeignRemove(args)
     removeWhere(sameForeign, t)
 end
 
--- 校正結果（Client.send 的 cb，沒回覆是 NO_REPLY；whole＝送的是整份）。full＝指紋不同，間隔滿了再送一次；其餘照 remove 清單
--- 移除（同樣留 tombstone；claimId 不重用，晚到的也還對），序號基準換成伺服器回覆當下的值
-function M.onCalibrated(res, whole)
+-- 校正結果（Client.send 的 cb，沒回覆是 NO_REPLY；whole＝送的是整份，sum＝那一筆的指紋）。full＝指紋不同，間隔滿了再送一次；
+-- 其餘照 remove 清單移除（同樣留 tombstone；claimId 不重用，晚到的也還對），序號基準換成伺服器回覆當下的值
+function M.onCalibrated(res, whole, sum)
     local now = getTimestampMs()
     M.busy, M.doneAt = false, now
     if res.ok ~= true then
-        if not M.retried then M.retried, M.want, M.full = true, true, whole or M.full end
+        -- 等回覆時又排了一筆（缺號）：本來就會送，不用掉它自己的補送
+        if not M.want and not M.retried then M.retried, M.want, M.full = true, true, whole end
         return
     end
     M.retried = false
     if res.full == true then
-        M.rejects, M.want = M.rejects + 1, true
+        M.rejects, M.want, M.refused = M.rejects + 1, true, sum
         return
     end
     if type(res.remove) ~= "table" then return end
@@ -214,16 +223,18 @@ local function localMarked()
     return houses
 end
 
--- 送校正（指紋或整份，見檔頭；塊數超過整份的上限時指紋送不過伺服器的檢查，也送整份）。還沒有玩家：Client.send 回 nil
+-- 送校正（指紋或整份，見檔頭；塊數超過整份的上限時指紋送不過伺服器的檢查，也送整份）。沒有玩家（進場前、重生中）就等
+-- 下一個 tick，先看再算指紋
 function M.calibrate(now)
+    if getSpecificPlayer(0) == nil then return false end
     local sum = M.localSum()
     local whole = M.full or M.rejects >= 2 or sum.n > MSH.LIMIT.CALIBRATE_MAX
-        or (M.rejects == 1 and MSH.sameSum(sum, M.sum))
+        or (M.rejects == 1 and MSH.sameSum(sum, M.refused))
     local payload = { bootId = M.bootId }
     if whole then payload.houses = localMarked() else payload.sum = sum end
-    local rid = MSH.Client.send("calibrate", payload, function(res) MSH.Mirror.onCalibrated(res, whole) end, nil)
+    local rid = MSH.Client.send("calibrate", payload, function(res) MSH.Mirror.onCalibrated(res, whole, sum) end, nil)
     if rid == nil then return false end
-    M.sentAt, M.want, M.busy, M.sum = now, false, true, sum
+    M.sentAt, M.want, M.busy = now, false, true
     if whole then M.full, M.rejects = false, 0 end
     return true
 end
@@ -232,7 +243,7 @@ end
 local function firstTick()
     Events.OnTick.Remove(firstTick)
     M.started = true
-    snap()
+    M.onSafehousesChanged()   -- 進場前清單就可能換過：先套一次 tombstone、記住樣子（其他檔這時都還沒算過，不必補事件）
     M.calibrate(getTimestampMs())
 end
 
@@ -246,9 +257,7 @@ end
 -- 不同就補觸發一次，本檔的 tombstone、地面範圍、屋主名與原版安全屋清單才會跟著更新
 function M.onTick()
     if not M.started then return end
-    local l = SafeHouse.getSafehouseList()
-    local size = l:size()
-    if size ~= M.size or (size > 0 and l:get(0) ~= M.head) then triggerEvent("OnSafehousesChanged") end
+    if changed() then triggerEvent("OnSafehousesChanged") end
     local now = getTimestampMs()
     if M.sentAt == nil or now - M.sentAt >= M.PERIOD_MS then M.want, M.retried, M.rejects = true, false, 0 end
     if M.want and not M.busy and (M.doneAt == nil or now - M.doneAt >= M.RETRY_MS) then M.calibrate(now) end

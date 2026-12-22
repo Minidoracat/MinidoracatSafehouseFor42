@@ -76,7 +76,10 @@ return function(T)
         local ticks0 = #(T.handlers.OnTick or {})
         T.fire("OnGameStart")
         check(#T.clientSent == 0, "OnGameStart 當下不送 sendClientCommand")
+        serverCmd("foreignRemove", { x = 30, y = 30, w = 5, h = 5, owner = "eve" })
+        SafeHouse.addSafeHouse(30, 30, 5, 5, "eve")   -- 登入那份清單在釋出通知之後、第一個 tick 之前到
         T.tick(1)
+        check(count("eve") == 0, "第一個 tick 前清單就換過：已釋出的原版屋照樣移除")
         local nCal, sent = calibrates()
         check(nCal == 1 and sent.module == MSH.MODULE, "第一個 OnTick 送校正")
         local want = { n = 0, a = 0, b = 0 }
@@ -120,8 +123,9 @@ return function(T)
         check(M.busy and M.rejects == 0 and not M.want, "已經逾時的那筆晚到：不動目前等回覆的這一筆")
         wait(TIMEOUT)
         check(wait(M.RETRY_MS) == 3, "補送也沒回覆：這一輪不再送")
+        M.bootId = nil
         remove(9, 3, "b2")
-        check(wait(6000) == 3 and M.bootId == "b2" and M.seq == 3, "換 bootId：重設基準、不當缺號")
+        check(wait(6000) == 3 and M.bootId == "b2" and M.seq == 3, "換 bootId：重設基準、不當缺號（這裡是先看到新的 boot）")
         remove(9, 12, "b1")
         check(M.bootId == "b2" and M.seq == 3 and not M.want, "上一個 boot 晚到的 remove：不把基準換回去")
         nCal, sent = wait(M.PERIOD_MS)
@@ -137,6 +141,15 @@ return function(T)
         check(calibrates() == 5, "回覆很慢：回覆一到也不馬上送，間隔從回覆算")
         nCal, sent = wait(M.RETRY_MS)
         check(nCal == 6 and sent.args.houses ~= nil, "回覆後滿 RETRY_MS 才補送缺號那次")
+        local tail = #T.clientSent
+        local player = T.online[1]
+        T.online[1], M.want = nil, true
+        answer({ remove = {}, bootId = "b2", seq = 5 })
+        scans = 0
+        T.advance(M.RETRY_MS)
+        T.tick(3)
+        check(#T.clientSent == tail and scans == 3, "沒有玩家（重生中）：不送，也不先算指紋（每個 tick 只看一眼清單）")
+        T.online[1], M.want = player, false
         local function done() answer({ remove = {}, bootId = "b2", seq = M.seq }) end
         local function reject() answer({ full = true }) end
         done()
@@ -189,6 +202,28 @@ return function(T)
         MSH.LIMIT.CALIBRATE_MAX = max
         check(nCal == 19 and #sent.args.houses == 4, "標記屋超過整份的上限：送整份（截到上限），不送伺服器不收的指紋")
 
+        T.section("Mirror：被拒、缺號與沒回覆交錯")
+        done()
+        wait(M.PERIOD_MS)
+        reject()
+        SafeHouse.addSafeHouse(85, 85, 5, 5, "@MSH:14")
+        wait(M.RETRY_MS)
+        wait(TIMEOUT)
+        nCal, sent = wait(M.RETRY_MS)
+        check(nCal == 22 and sent.args.sum ~= nil and sent.args.sum.n == 6,
+            "被拒後清單變了、第二次的指紋沒回覆：再送一次指紋（伺服器沒說它不同），不送整份")
+        done()
+        wait(M.PERIOD_MS)
+        remove(9, M.seq + 2, "b2")
+        wait(TIMEOUT)
+        nCal, sent = wait(M.RETRY_MS)
+        check(nCal == 24 and sent.args.houses ~= nil, "（準備）指紋還在路上時缺號，那筆指紋沒回覆：接著送整份")
+        wait(TIMEOUT)
+        nCal, sent = wait(M.RETRY_MS)
+        check(nCal == 25 and sent.args.houses ~= nil, "那份整份也沒回覆：照樣有自己的一次補送")
+        wait(TIMEOUT)
+        check(wait(M.RETRY_MS) == 25, "再沒回覆就等下一輪")
+
         T.section("Mirror：清單被引擎整份換掉、沒有事件")
         local fired = 0
         Events.OnSafehousesChanged.Add(function() fired = fired + 1 end)
@@ -207,6 +242,12 @@ return function(T)
         T.houses[#T.houses] = nil
         T.tick(3)
         check(fired == 1, "整份換成同樣間數的新物件：補觸發一次")
+        T.houses[1] = SafeHouse.addSafeHouse(old.x, old.y, old.w, old.h, old.owner)
+        T.houses[#T.houses] = nil
+        SafeHouse.addSafeHouse(10, 10, 5, 5, "bob")
+        remove(13, M.seq + 1, "b2")   -- 換掉之後、下一個 tick 之前，同一批封包又移除一間
+        T.tick(1)
+        check(count("@MSH:13") == 0 and count("bob") == 0, "換清單與移除同一個 tick 到：移除不蓋掉換過的清單，已釋出的原版屋照樣移除")
     end)
     SafeHouse.removeSafeHouse, SafeHouse.getSafehouseList = realRemove, realList
     if not ok then error(err, 0) end

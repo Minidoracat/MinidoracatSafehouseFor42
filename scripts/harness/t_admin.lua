@@ -514,6 +514,7 @@ return function(T)
     check(calibrate({ sum = { n = 1, a = 1 } }).code == "BAD_ARGS" and calibrate({ sum = { n = 1, a = 1.5, b = 1 } }).code == "BAD_ARGS"
         and calibrate({ sum = { n = 1, a = 1, b = 1, c = 1 } }).code == "BAD_ARGS", "指紋缺欄、小數、多欄：BAD_ARGS")
     check(calibrate({ sum = { n = -1, a = 1, b = 1 } }).code == "BAD_ARGS" and calibrate({ sum = { n = 1, a = -1, b = 1 } }).code == "BAD_ARGS"
+        and calibrate({ sum = { n = 1, a = 1, b = -1 } }).code == "BAD_ARGS"
         and calibrate({ sum = { n = MSH.LIMIT.CALIBRATE_MAX + 1, a = 1, b = 1 } }).code == "BAD_ARGS", "指紋是負數、塊數超過上限：BAD_ARGS")
     T.houses[1]:setOwner("bob")
     check(calibrate({ sum = sumOf(full) }).full == true, "原生改掉屋主（同一個物件）：指紋跟著換")
@@ -558,7 +559,7 @@ return function(T)
     check(T.cmd(alice, "owners", {}) == nil, "5 秒內重送：丟掉、不回覆")
     T.advance(6000)
     local claims = MSH.Registry.md.claims
-    MSH.Registry.md.claims = nil
+    MSH.Registry.md.claims = "broken"
     res = T.cmd(alice, "owners", {})
     MSH.Registry.md.claims = claims
     check(res.ok and next(res.owners) == nil, "registry 壞到沒有 claims 表（唯讀）：回空的，不丟錯")
