@@ -636,6 +636,8 @@ end
 -- 拒絕時把同格的 IsoStove 翻回去；原版寫入的定時與溫度不還原（§6.6）。格子用原版同一個呼叫找（getSquare，
 -- ClientCommands.lua:1147）。IsoGridSquare:getObjects（IsoGridSquare.java:9212）、
 -- IsoStove:Toggle（iso/objects/IsoStove.java:195；原版用例 ClientCommands.lua:1154）。
+-- 修正合集（MDFX_ServerCommandGuard）先擋掉時原版沒有執行，它把同一張參數表的座標改成不存在的第 99 層：這裡找不到格子
+-- （IsoWorld.java:3153-3155），不翻。改這段的找格子方式時要保留這個結果，否則會把沒動過的爐子翻一次。
 function P.onClientCommand(module, command, player, args)
     if module ~= "stove" or command ~= "setOvenParamsAndToggle" or type(args) ~= "table" then return end
     local sq = getSquare(args.x, args.y, args.z)

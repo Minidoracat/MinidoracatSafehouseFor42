@@ -728,8 +728,9 @@ return function(T)
     getCell = function()
         return { getGridSquare = function(_, x, y, z)
             if z ~= z then z = 0 end                           -- fastfloor：NaN 當 0（PZMath.java:272-275）
+            if z < -32 or z > 31 then return nil end           -- IsoWorld.isValidSquare（IsoWorld.java:3153-3155）
             local sq = T.gridSquare(x, y, z)
-            sq.getObjects = function() return T.javaList(z == 0 and { plain, stove } or { plain }) end
+            sq.getObjects = function() return T.javaList({ plain, stove }) end
             return sq
         end }
     end
@@ -740,6 +741,8 @@ return function(T)
     check(stove.toggles == 1, "有 USE、foreign 屋：不翻")
     T.fire("OnClientCommand", "stove", "setOvenParamsAndToggle", bare, { x = 105, y = 105, z = 0 / 0, timer = 0, maxTemperature = 200 })
     check(stove.toggles == 2, "沒有 USE、座標不是有限數但原版找得到格子：照樣翻回那格的爐子")
+    T.fire("OnClientCommand", "stove", "setOvenParamsAndToggle", bare, { x = 105, y = 105, z = 99, timer = 0, maxTemperature = 200 })
+    check(stove.toggles == 2, "修正合集先擋掉（座標改成第 99 層，原版沒有執行）：不翻")
     getCell = realGetCell
 
     T.section("Permissions：audit 聚合")
