@@ -172,7 +172,14 @@ The server re-checks every rule when you send the area. Failed items say why and
 [*] [b]Margin[/b]: no road within 1 tile outside the area either (adjustable).
 [*] [b]Your driveway[/b]: within a few tiles of a home and its detached garage or shed, only main roads and parking lots count, so your own driveway usually fits; go by the tiles marked red on the ground.
 [*] [b]Inside buildings[/b]: floors inside the rooms of the map's own buildings never count as road (some houses have road asphalt in the garage); rooms that players wall in themselves are still judged by their ground.
-[*] [b]Changed road surfaces[/b]: tiles whose road surface players have changed are judged by the original surface the server recorded, and the server remembers it across crashes and restarts; gravel you pour on grass yourself is not road. For surfaces changed before this update, see "Known limitations".
+[*] [b]Changed road surfaces[/b]: road surfaces changed with vanilla building, pouring dirt or shoveling are judged by the original surface the server recorded, and the server remembers it across crashes and restarts; gravel you pour on grass yourself is not road. For surfaces changed before this update, see "Known limitations".
+[*] [b]Road surfaces laid with Build Anything[/b]: street, parking lot or main road asphalt laid with Minidoracat Build Anything still counts as road, even where you laid it yourself in the wild, because the safehouse goes by the floor that is there now. The exceptions above for homes and for rooms in the map's own buildings still apply. Three ways to claim the area:
+[list]
+[*] Use Build Anything to replace the tiles marked red with a floor that isn't a road surface, such as wood, then claim.
+[*] Dismantle them, claim, then lay them again; redrawing or upgrading with a deed later checks for roads again.
+[*] Ask an admin to draw a road-exempt zone there.
+[/list]
+[*] [b]Don't cover these surfaces directly with vanilla building[/b]: if you put a vanilla floor (including floors marked Recipe in Build Anything) or poured dirt straight on top, that tile is recorded as having been road all along and keeps counting even if you change the floor later. Dismantle the surface first.
 [*] [b]Parking data[/b]: comes from MiniMap; without it, only main roads block near homes.
 [/list]
 [h3]Resource sites (needs MiniMap)[/h3]
