@@ -911,6 +911,7 @@
     "IGUI_MSH_CodeAction_BAD_FACTION": "Compartilhe com jogadores individuais.",
     "IGUI_MSH_Code_PERM_DENIED": "Você não tem permissão para fazer isso nesta base.",
     "IGUI_MSH_CodeAction_PERM_DENIED": "Peça permissão ao dono.",
+    "IGUI_MSH_Code_VEHICLE_KEPT": "Este veículo está na base de outro jogador. Você não está na lista dela: não pode rebocá-lo nem levá-lo.",
     "IGUI_MSH_Code_ECONOMY_UNAVAILABLE": "A Minidoracat Central Econômica está indisponível no momento.",
     "IGUI_MSH_CodeAction_ECONOMY_UNAVAILABLE": "Tente de novo mais tarde.",
     "IGUI_MSH_Code_INVALID_PLAN": "A Central Econômica recusou este plano de preços.",

@@ -911,6 +911,7 @@
     "IGUI_MSH_CodeAction_BAD_FACTION": "代わりに個別のプレイヤーに共有してください。",
     "IGUI_MSH_Code_PERM_DENIED": "このセーフハウスでこの操作を行う権限がありません。",
     "IGUI_MSH_CodeAction_PERM_DENIED": "所有者に権限をもらってください。",
+    "IGUI_MSH_Code_VEHICLE_KEPT": "この車は他の人のセーフハウスの中にあります。共有リストに入っていないと、けん引も運転もできません。",
     "IGUI_MSH_Code_ECONOMY_UNAVAILABLE": "Minidoracat 経済センターは現在利用できません。",
     "IGUI_MSH_CodeAction_ECONOMY_UNAVAILABLE": "後でもう一度お試しください。",
     "IGUI_MSH_Code_INVALID_PLAN": "経済センターがこの価格プランを拒否しました。",

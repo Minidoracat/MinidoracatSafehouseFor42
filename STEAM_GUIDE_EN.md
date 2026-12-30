@@ -389,7 +389,7 @@ Pick a safehouse in the manager window and press "Find items" next to its name t
 [list]
 [*] [b]Who gets stopped[/b]: any vehicle with someone aboard who can't enter that safehouse, counting passengers and anyone in a towed vehicle; a towed trailer can't get in either.
 [*] [b]Message[/b]: tells you whether it's you or someone aboard who can't enter.
-[*] [b]Already parked inside[/b]: you can drive it out, just not further in.
+[*] [b]Parked inside[/b]: people who aren't on the share list can't tow it or drive it away; anyone who gets in is taken out of the vehicle, which stays where it is; if that was the driver, the engine is turned off too. The same goes for your own vehicle if someone claims a safehouse around it: ask the owner to add you to the share list or to drive it out for you. A vehicle that only overlaps the edge, with its middle and its seats still outside, can be driven out.
 [*] [b]Still allowed in[/b]: owners, people on the share list and admins. This applies to every safehouse, including ones this mod didn't create.
 [/list]
 === 🧰 Paid slots (optional Economy)

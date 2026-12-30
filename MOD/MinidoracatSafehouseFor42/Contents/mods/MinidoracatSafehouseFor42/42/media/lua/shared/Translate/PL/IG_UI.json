@@ -911,6 +911,7 @@
     "IGUI_MSH_CodeAction_BAD_FACTION": "Zamiast tego udostępnij wybranym graczom.",
     "IGUI_MSH_Code_PERM_DENIED": "Nie masz uprawnień, by zrobić to w tym schronieniu.",
     "IGUI_MSH_CodeAction_PERM_DENIED": "Poproś właściciela o uprawnienie.",
+    "IGUI_MSH_Code_VEHICLE_KEPT": "Ten pojazd stoi w cudzym schronieniu. Nie ma cię na liście: nie możesz go odholować ani nim odjechać.",
     "IGUI_MSH_Code_ECONOMY_UNAVAILABLE": "Minidoracat Centrum Ekonomii jest teraz niedostępne.",
     "IGUI_MSH_CodeAction_ECONOMY_UNAVAILABLE": "Spróbuj ponownie później.",
     "IGUI_MSH_Code_INVALID_PLAN": "Centrum Ekonomii odrzuciło ten plan cenowy.",

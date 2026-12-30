@@ -271,7 +271,9 @@ return function(T)
     -- 2026-11-15 起因：停用後外人進到停車場開走車。車上的外人照樣被伺服器保底傳出去（Vehicles.check）
     mal.x, mal.y = 302.5, 302.5
     local tp0 = #T.teleports
-    MSH.Vehicles.check(mal, T.now)
+    T.car({ x = 302.5, y = 302.5, driver = mal })
+    MSH.Vehicles.check(mal)
+    mal.vehicle = nil
     check(#T.teleports == tp0 + 1 and T.teleports[#T.teleports].name == "mallory",
         "保留期內：外人開車進來，伺服器保底把他傳到屋外")
     mal.x, mal.y = 0, 0

@@ -911,6 +911,7 @@
     "IGUI_MSH_CodeAction_BAD_FACTION": "Teile stattdessen mit einzelnen Spielern.",
     "IGUI_MSH_Code_PERM_DENIED": "Du hast in diesem Safehouse keine Berechtigung dafür.",
     "IGUI_MSH_CodeAction_PERM_DENIED": "Bitte den Eigentümer um die Berechtigung.",
+    "IGUI_MSH_Code_VEHICLE_KEPT": "Dieses Fahrzeug steht in einem fremden Safehouse. Ohne Freigabe kannst du es weder abschleppen noch wegfahren.",
     "IGUI_MSH_Code_ECONOMY_UNAVAILABLE": "Das Minidoracat Wirtschaftszentrum ist gerade nicht verfügbar.",
     "IGUI_MSH_CodeAction_ECONOMY_UNAVAILABLE": "Versuch es später erneut.",
     "IGUI_MSH_Code_INVALID_PLAN": "Das Wirtschaftszentrum hat diesen Preisplan abgelehnt.",

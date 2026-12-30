@@ -911,6 +911,7 @@
     "IGUI_MSH_CodeAction_BAD_FACTION": "Share with individual players instead.",
     "IGUI_MSH_Code_PERM_DENIED": "You don't have permission to do this in this safehouse.",
     "IGUI_MSH_CodeAction_PERM_DENIED": "Ask the owner for permission.",
+    "IGUI_MSH_Code_VEHICLE_KEPT": "This vehicle is in someone else's safehouse. You're not on its share list, so you can't tow it or drive it away.",
     "IGUI_MSH_Code_ECONOMY_UNAVAILABLE": "The Minidoracat Economy is unavailable right now.",
     "IGUI_MSH_CodeAction_ECONOMY_UNAVAILABLE": "Try again later.",
     "IGUI_MSH_Code_INVALID_PLAN": "The Economy rejected this price plan.",

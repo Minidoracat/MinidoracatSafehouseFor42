@@ -911,6 +911,7 @@
     "IGUI_MSH_CodeAction_BAD_FACTION": "改成分享給個別玩家。",
     "IGUI_MSH_Code_PERM_DENIED": "你在這間安全屋沒有這項權限。",
     "IGUI_MSH_CodeAction_PERM_DENIED": "請向屋主要求權限。",
+    "IGUI_MSH_Code_VEHICLE_KEPT": "這輛車在別人的安全屋裡。你不在分享名單上，不能拖走或開走。",
     "IGUI_MSH_Code_ECONOMY_UNAVAILABLE": "Minidoracat 經濟中心目前無法使用。",
     "IGUI_MSH_CodeAction_ECONOMY_UNAVAILABLE": "請稍後再試。",
     "IGUI_MSH_Code_INVALID_PLAN": "經濟中心不接受這份價格方案。",

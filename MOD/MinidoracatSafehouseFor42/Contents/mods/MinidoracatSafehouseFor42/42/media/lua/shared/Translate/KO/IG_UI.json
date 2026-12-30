@@ -911,6 +911,7 @@
     "IGUI_MSH_CodeAction_BAD_FACTION": "대신 개별 플레이어에게 공유하세요.",
     "IGUI_MSH_Code_PERM_DENIED": "이 은신처에서 이 작업을 할 권한이 없습니다.",
     "IGUI_MSH_CodeAction_PERM_DENIED": "소유자에게 권한을 요청하세요.",
+    "IGUI_MSH_Code_VEHICLE_KEPT": "이 차량은 다른 사람의 은신처 안에 있습니다. 공유 명단에 없어서 견인하거나 몰고 나갈 수 없습니다.",
     "IGUI_MSH_Code_ECONOMY_UNAVAILABLE": "지금은 Minidoracat 경제 센터를 사용할 수 없습니다.",
     "IGUI_MSH_CodeAction_ECONOMY_UNAVAILABLE": "나중에 다시 시도하세요.",
     "IGUI_MSH_Code_INVALID_PLAN": "경제 센터가 이 가격 요금제를 거부했습니다.",

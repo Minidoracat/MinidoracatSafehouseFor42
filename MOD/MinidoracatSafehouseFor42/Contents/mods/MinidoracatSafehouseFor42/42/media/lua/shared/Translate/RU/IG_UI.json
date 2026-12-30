@@ -911,6 +911,7 @@
     "IGUI_MSH_CodeAction_BAD_FACTION": "Открывайте доступ отдельным игрокам.",
     "IGUI_MSH_Code_PERM_DENIED": "У вас нет права делать это в этом убежище.",
     "IGUI_MSH_CodeAction_PERM_DENIED": "Попросите права у владельца.",
+    "IGUI_MSH_Code_VEHICLE_KEPT": "Эта машина стоит в чужом убежище. Вас нет в списке доступа: её нельзя ни отбуксировать, ни забрать.",
     "IGUI_MSH_Code_ECONOMY_UNAVAILABLE": "Minidoracat Экономический центр сейчас недоступен.",
     "IGUI_MSH_CodeAction_ECONOMY_UNAVAILABLE": "Попробуйте позже.",
     "IGUI_MSH_Code_INVALID_PLAN": "Экономический центр отклонил этот план цен.",

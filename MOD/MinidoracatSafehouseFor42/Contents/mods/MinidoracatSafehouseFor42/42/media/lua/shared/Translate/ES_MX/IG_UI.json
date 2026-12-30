@@ -911,6 +911,7 @@
     "IGUI_MSH_CodeAction_BAD_FACTION": "Comparte con jugadores concretos en su lugar.",
     "IGUI_MSH_Code_PERM_DENIED": "No tienes permiso para hacer esto en este refugio.",
     "IGUI_MSH_CodeAction_PERM_DENIED": "Pide permiso al propietario.",
+    "IGUI_MSH_Code_VEHICLE_KEPT": "Este vehículo está en el refugio de otro jugador. No estás en su lista: no puedes remolcarlo ni llevártelo.",
     "IGUI_MSH_Code_ECONOMY_UNAVAILABLE": "Minidoracat Centro Económico no está disponible en este momento.",
     "IGUI_MSH_CodeAction_ECONOMY_UNAVAILABLE": "Inténtalo de nuevo más tarde.",
     "IGUI_MSH_Code_INVALID_PLAN": "El Centro Económico rechazó este plan de precios.",

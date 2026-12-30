@@ -911,6 +911,7 @@
     "IGUI_MSH_CodeAction_BAD_FACTION": "Partagez plutôt avec des joueurs individuels.",
     "IGUI_MSH_Code_PERM_DENIED": "Vous n'avez pas la permission de faire cela dans cet abri.",
     "IGUI_MSH_CodeAction_PERM_DENIED": "Demandez la permission au propriétaire.",
+    "IGUI_MSH_Code_VEHICLE_KEPT": "Ce véhicule est dans l'abri d'un autre joueur. Sans partage, vous ne pouvez ni le remorquer ni le prendre.",
     "IGUI_MSH_Code_ECONOMY_UNAVAILABLE": "Minidoracat Centre économique est indisponible pour le moment.",
     "IGUI_MSH_CodeAction_ECONOMY_UNAVAILABLE": "Réessayez plus tard.",
     "IGUI_MSH_Code_INVALID_PLAN": "Le Centre économique a refusé ce plan de prix.",

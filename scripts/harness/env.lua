@@ -583,6 +583,13 @@ SafeHouse = {
         if T.serverOptions.DisableSafehouseWhenOwnerConnected == "true" and (hs.connected or 0) > 0 then return true end
         return hs:playerAllowed(p:getUsername())
     end,
+    -- 拿東西的判定（SafeHouse.java:245-264）：不看 SafehouseAllowTrepass 與 DisableSafehouseWhenOwnerConnected
+    isSafehouseAllowLoot = function(sq, p)
+        if T.serverOptions.SafehouseAllowLoot == "true" or sq == nil or p == nil then return true end
+        local hs = findHouse(sq)
+        if hs == nil or p:getRole():hasCapability(Capability.CanGoInsideSafehouses) then return true end
+        return hs:playerAllowed(p:getUsername())
+    end,
     getOnlineID = function(x, y) return T.onlineId(x, y) end,
     -- SafeHouse.java:852-859
     hasNotSurvivedEnoughToClaim = function(p)
@@ -607,11 +614,25 @@ Transform = { new = function() return {} end }
 -- 平地上的車：中心 (x, y)、朝向單位向量 (fx, fy)、長 len、寬 wid、速度 (vx, vy) 公尺／秒。o.driver 坐 0 號座位、
 -- o.riders 依序坐後面（getCharacter:1851-1854）；上車的人 getVehicle 回這台。記下呼叫：brakes＝setForceBrake 次數、
 -- impulses＝applyImpulseFromHitPlant 的 mul（物件是車自己，:5556-5565）、snaps＝setWorldTransform 次數。
--- 物理不模擬：位置與速度由測試直接設。
+-- 物理不模擬：位置與速度由測試直接設。o.seatDx／seatDy＝座位離車中心多遠；o.engine＝引擎在運轉、starting＝發動中，
+-- stops＝熄火次數，keyTaken＝鑰匙被收進誰的背包。
+-- 掛鉤走類別方法表（__classmetatables[BaseVehicle.class].__index，MOD 包在那裡）：T.hitches 記原版真的掛上的。
 T.nextVehicleId = 0
+BaseVehicle = { class = "zombie.vehicles.BaseVehicle" }
+T.hitches = {}
+local function resetVehicleClass()
+    T.hitches = {}
+    __classmetatables = { [BaseVehicle.class] = { __index = {
+        addPointConstraint = function(self, player, other, a, b)   -- BaseVehicle.java:10079-10083
+            T.hitches[#T.hitches + 1] = { a = self, player = player, b = other, attA = a, attB = b }
+        end,
+    } } }
+end
+resetVehicleClass()
 function T.car(o)
     local c = { __class = "BaseVehicle", x = o.x, y = o.y, fx = o.fx or 0, fy = o.fy or 1, len = o.len or 4.5,
-        wid = o.wid or 2, vx = o.vx or 0, vy = o.vy or 0, mass = 1000, seats = {}, brakes = 0, impulses = {}, snaps = 0 }
+        wid = o.wid or 2, vx = o.vx or 0, vy = o.vy or 0, mass = 1000, seats = {}, brakes = 0, impulses = {}, snaps = 0,
+        seatDx = o.seatDx or 0, seatDy = o.seatDy or 0, engine = o.engine or false, stops = 0 }
     T.nextVehicleId = T.nextVehicleId + 1
     c.id = T.nextVehicleId
     if o.driver then
@@ -635,6 +656,27 @@ function T.car(o)
     function c:getMaxPassengers() return 4 end
     function c:getCharacter(i) return self.seats[i] end
     function c:isDriver(p) return self.seats[0] == p end
+    function c:getSeat(p)
+        for i = 0, 3 do if self.seats[i] == p then return i end end
+        return -1
+    end
+    function c:getDriver() return self.seats[0] end
+    function c:getPassengerPosition(i, id)
+        if i < 0 or i > 3 or id ~= "inside" then return nil end
+        return { dx = self.seatDx, dy = self.seatDy }
+    end
+    function c:getPassengerPositionWorldPos(pos, out) return out:set(self.x + pos.dx, self.y + pos.dy, 0) end
+    function c:isEngineRunning() return self.engine end
+    function c:isEngineStarted() return self.starting or false end   -- 運轉中不算（VehicleEngine.java:365-370）
+    function c:engineDoIdle() self.engine, self.starting, self.stops = false, false, self.stops + 1 end
+    function c:shutOff() self:engineDoIdle(); self.keyTaken = self.seats[0] end   -- 駕駛座有人時鑰匙會進他的背包
+    function c:leave(p)
+        for i = 0, 3 do if self.seats[i] == p then self.seats[i] = nil end end
+        p.vehicle = nil
+    end
+    function c:addPointConstraint(...)
+        return __classmetatables[BaseVehicle.class].__index.addPointConstraint(self, ...)
+    end
     function c:getVehicleTowing() return self.towing end
     function c:getMass() return self.mass end
     function c:getFudgedMass() return self.mass end
@@ -1101,6 +1143,7 @@ local function resetWorld(opts)
     T.squareReads = 0
     T.nextOnlineId = 0
     T.zombies, T.zombieSeq = {}, 0
+    resetVehicleClass()
     MinidoracatMiniMapResourceAPI = nil
     MinidoracatEconomy = nil   -- 假 Economy 由 T.economy 在 beforeStart 裝上
     MinidoracatSafehouse = nil

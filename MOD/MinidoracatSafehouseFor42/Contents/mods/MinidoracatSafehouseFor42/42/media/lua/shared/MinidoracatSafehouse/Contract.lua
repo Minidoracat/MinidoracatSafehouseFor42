@@ -142,6 +142,8 @@ MSH.CODE = {
     SHARE_FULL = "SHARE_FULL", NO_FACTION = "NO_FACTION", FACTION_DISABLED = "FACTION_DISABLED",
     FACTION_GONE = "FACTION_GONE", BAD_FACTION = "BAD_FACTION", PERM_DENIED = "PERM_DENIED",
     UNKNOWN_PLAYER = "UNKNOWN_PLAYER",
+    -- 別人安全屋裡的車不能拖走、開走（2026-12-30，server Vehicles.lua；只走 denied 推送）
+    VEHICLE_KEPT = "VEHICLE_KEPT",
     -- Economy（M4，§1.3）
     ECONOMY_UNAVAILABLE = "ECONOMY_UNAVAILABLE", INVALID_PLAN = "INVALID_PLAN",
     -- 閒置保險（2026-10-14）：validatePurchase 拒絕的原因（IdleInsure 關著或閒置收回整個關著；沒有那一級的安全屋）

@@ -1,5 +1,6 @@
 -- 擋車（VehiclesClient.lua、Vehicles.lua；使用者 2026-10-15）：客戶端預測煞停、穿進去拉回、本來就在裡面只准往外、
--- 乘客與拖車、成員與管理員放行、提示節流；伺服器保底只傳車上不能進的人、間隔、開服前不碰連線。
+-- 乘客與拖車、成員與管理員放行、提示節流；伺服器保底只傳車上不能進的人（座位與車中心都看）、駕駛熄火、間隔、
+-- 開服前不碰連線；不讓名單外的人掛走屋裡的車（使用者 2026-12-30，卡 #826）。
 return function(T)
     local check = T.check
     local function frame(p, ms)
@@ -138,18 +139,169 @@ return function(T)
     check(#T.teleports == 1 and T.teleports[1].name == "intruder" and intruder.x == 99 and intruder.y == 99,
         "車上不能進的人：傳到屋外 (x−1, y−1)")
     check(member.x == 105.5 and admin.x == 106.5 and walker.x == 103.5, "成員、管理員與走路進來的人（照原版週期趕人）都不動")
-    check(T.logged("VEHICLE_TRESPASS\tintruder\t-\t-\t105,107"), "稽核 VEHICLE_TRESPASS：誰、哪一格")
+    check(T.logged("VEHICLE_TRESPASS\tintruder\t-\t-\t105,108"), "稽核 VEHICLE_TRESPASS：誰、車停在哪一格")
     intruder.x, intruder.y = 105.5, 107.5
     T.tick()
     check(#T.teleports == 1, "伺服器還看到他在裡面（下車、傳送要 0.2 秒）：間隔內不重送")
-    T.advance(G.GAP_MS)
-    T.tick()
+    T.tick(G.GAP)
     local lines = 0
     for _, l in ipairs(T.logs) do
         if string.find(l, "VEHICLE_TRESPASS", 1, true) then lines = lines + 1 end
     end
     check(#T.teleports == 2 and lines == 1, "過了間隔還在裡面：再傳一次；稽核每人每分鐘一行")
+    local kept = T.lastOf(intruder, "denied")
+    check(kept ~= nil and kept.code == MSH.CODE.VEHICLE_KEPT and T.lastOf(member, "denied") == nil,
+        "請下車的人收到原因，車上的成員沒有")
+
+    -- 座位與車中心（卡 #826）：伺服器上車上的人的座標有時是座位、有時是車中心，兩點都要自己算
+    T.online = {}
+    local edge = T.player({ name = "edge", x = 99.6, y = 107 })
+    local car = T.car({ x = 100.3, y = 107, seatDx = -0.7, driver = edge, engine = true })
+    T.teleports = {}
+    T.tick()
+    check(#T.teleports == 1 and edge.x == 99 and car.x == 100.3, "車中心在屋裡、座位在外面：照樣請下車，車留在原地")
+    check(not car.engine and car.keyTaken == nil, "請下的是駕駛：熄火，鑰匙孔上的鑰匙不會進他的背包")
+    car.starting = true
+    T.tick()
+    check(#T.teleports == 1 and not car.starting and car.stops == 2, "還沒下車又發動：再熄，不重送傳送")
+    T.tick()
+    check(car.stops == 2, "沒在運轉：不重複熄火")
+    car.engine = true
+    car:leave(edge)
+    T.online = {}   -- 下車後馬上斷線
+    T.tick()
+    check(not car.engine, "離座前送出的發動晚一步才生效：座位空了也再熄")
+    car.seats[0], car.engine = member, true
+    T.tick()
+    car.seats[0] = nil
+    T.tick()
+    check(car.engine, "換了有權限的人開過：之後不再管這台車")
+    T.online, edge.x = { edge }, 99.6
+    local other = T.car({ x = 101.5, y = 107, driver = edge })
+    T.tick()
+    other:leave(edge)
+    T.car({ x = 101.5, y = 107.5, riders = { edge } })
+    edge.x = 101.5
+    T.tick()
+    check(#T.teleports == 3, "一個 tick 內換到另一台車：馬上再請下車")
+    H:addPlayer("edge")
+    other.seats[0], edge.vehicle, other.engine = edge, other, true
+    T.tick()
+    other:leave(edge)
+    T.tick()
+    check(#T.teleports == 3 and other.engine, "同一個人剛被加進名單：照常發動，下車後不熄他的火")
+    H:removePlayer("edge")
+    car = T.car({ x = 100.3, y = 107, seatDx = -0.7, driver = edge })
+    edge.x = 99.6
+    T.tick()
+    car:leave(edge)
+    T.tick()
+    T.teleports, edge.x = { T.teleports[1] }, 99.6
+    car.seats[0], edge.vehicle = edge, car
+    T.tick()
+    check(#T.teleports == 2, "下車後又上車：不等間隔，馬上再請下車")
+    car:leave(edge)
+    T.tick(G.GAP)
+    car.engine = true
+    T.tick()
+    check(car.engine, "離座超過盯引擎的時間：不再管這台車")
+    -- 傳送晚到：伺服器時鐘往回撥、卡一下都照 tick 數重送
+    edge.x = 99.8
+    car = T.car({ x = 99.8, y = 107, seatDx = 0.5, driver = edge })
+    T.tick()
+    check(#T.teleports == 3 and edge.x == 99, "座位在屋裡、車中心在外面：一樣請下車")
+    T.advance(5000)
+    T.tick()
+    check(#T.teleports == 3, "伺服器卡住 5 秒：同一次上車不提早重送（每次都會全服同步）")
+    T.advance(-3600000)
+    edge.x = 99.8
+    T.tick(G.GAP)
+    check(#T.teleports == 4, "時鐘往回撥：過了間隔還坐著照樣再送一次")
+    T.advance(3600000)
+    -- 乘客被請下車之前換到駕駛座
+    local slider = T.player({ name = "slider", x = 100.3, y = 107 })
+    car = T.car({ x = 100.3, y = 107, riders = { slider }, engine = true })
+    T.tick()
+    check(car.engine, "請下的是乘客：不熄火")
+    car.seats[0], car.seats[1] = slider, nil
+    T.tick()
+    check(not car.engine, "下車前換到駕駛座：熄火")
+    car:leave(slider)
+    edge.x = 99.2
+    car = T.car({ x = 99.2, y = 107, seatDx = 0.3, driver = edge, engine = true })
+    local n = #T.teleports
+    T.tick()
+    check(#T.teleports == n and car.engine, "座位與車中心都在外面、只有車身壓到：不動")
+    edge.vehicle = nil
+    T.teleports = {}
+    local host = T.player({ name = "member", x = 105.5, y = 108.5 })
+    local guest = T.player({ name = "guest", x = 105.5, y = 108.5 })
+    car = T.car({ x = 105.5, y = 108, driver = host, riders = { guest }, engine = true })
+    T.tick()
+    car:leave(guest)
+    T.tick()
+    check(#T.teleports == 1 and T.teleports[1].name == "guest" and car.engine, "成員載著不能進的人：只請乘客下車，不熄火")
+    car:leave(host)
+    T.tick()
+    check(car.engine, "接著成員自己下車、引擎開著：照原版不熄")
+
+    -- 名單上的朋友、分享的陣營：原生名單裡都是玩家名稱（Native.desiredPlayers），判定相同
+    T.section("車輛：名單外的人掛不走屋裡的車")
+    local inside = T.car({ x = 101, y = 107 })
+    local outside = T.car({ x = 96, y = 107 })
+    local thief = T.player({ name = "thief", x = 98, y = 107 })
+    local function hitch(p, a, b)
+        local n = #T.hitches
+        a:addPointConstraint(p, b, "trailer", "trailerfront")
+        return #T.hitches == n + 1
+    end
+    check(not hitch(thief, outside, inside) and not hitch(thief, inside, outside), "被拖的或拖的那台在屋裡：都不掛")
+    T.tick()
+    local why = T.lastOf(thief, "denied")
+    check(why ~= nil and why.code == MSH.CODE.VEHICLE_KEPT, "被擋的人收到原因")
+    MSH.Audit.flush()
+    check(T.logged("DENY\tthief\t-\tVEHICLE_KEPT\tattachTrailer@foreign x2"), "稽核：誰、哪一間、幾次")
+    local boss2, carol = T.player({ name = "boss2", admin = true }), T.player({ name = "carol" })
+    check(hitch(carol, outside, inside) and hitch(host, outside, inside) and hitch(boss2, outside, inside),
+        "屋主、名單上的人、管理員：照常")
+    local last = T.hitches[#T.hitches]
+    check(last.a == outside and last.b == inside and last.attA == "trailer" and last.attB == "trailerfront",
+        "放行時參數原樣交給原版")
+    local methods = __classmetatables[BaseVehicle.class].__index
+    local wrapped = methods.addPointConstraint
+    G.install()
+    check(methods.addPointConstraint == wrapped, "重複啟動不會包兩層")
+    inside.x = 99.9
+    check(hitch(thief, outside, inside), "車中心在外面、只有車身壓到：照常")
+    inside.x = 101
+    check(hitch(nil, outside, inside), "沒有玩家的呼叫（伺服器自己接）：照原版")
+    T.serverOptions.SafehouseAllowTrepass = "true"
+    check(not hitch(thief, outside, inside), "伺服器只開放進出、沒開放拿東西：還是掛不走")
+    local free = #T.teleports
+    T.car({ x = 101, y = 107, driver = thief })
+    G.check(thief)
+    check(#T.teleports == free, "伺服器只開放進出：開得走")
+    thief.vehicle = nil
+    T.serverOptions.SafehouseAllowLoot = "true"
+    check(hitch(thief, outside, inside), "伺服器開放拿別人安全屋的東西：照原版")
+    T.serverOptions.SafehouseAllowTrepass, T.serverOptions.SafehouseAllowLoot = "false", "false"
+
+    -- 唯讀修復期間原生名單補不進成員：已驗明的成員照紀錄放行
+    local rec = MSH.Registry.newRecord({ claimId = MSH.Registry.allocId(), rects = { { x = 200, y = 200, w = 10, h = 10 } },
+        title = "t", owner = "olga", source = MSH.SOURCE.DEED, deedTier = 1, createdAt = T.now })
+    local hs = MSH.Native.build(rec, {})[1]
+    rec.rects[1].created = hs:getDatetimeCreated()
+    MSH.Registry.put(rec)
+    local olga = T.player({ name = "olga", x = 205, y = 205 })
+    hs:removePlayer("olga")
+    inside.x, inside.y = 205, 205
+    outside.x, outside.y = 205, 195
+    local before = #T.teleports
+    T.car({ x = 206, y = 206, driver = olga })
+    G.check(olga)
+    check(hitch(olga, outside, inside) and #T.teleports == before, "原生名單暫時少了屋主：掛鉤、開車都照紀錄放行")
+    check(not hitch(thief, outside, inside), "同一間，名單外的人照擋")
     MSH.Srv.netUp, T.netUp = false, false
     local early = #T.netEarly
-    check(pcall(G.tick, T.now) and #T.netEarly == early, "開服前：不碰 getOnlinePlayers（會 NPE）")
+    check(pcall(G.tick) and #T.netEarly == early, "開服前：不碰 getOnlinePlayers（會 NPE）")
 end
