@@ -4,6 +4,7 @@ return {
     { dir = "shared", name = "MinidoracatSafehouse/Contract" },
     { dir = "shared", name = "MinidoracatSafehouse/Settings" },
     { dir = "shared", name = "MinidoracatSafehouse/Recipes" },
+    { dir = "shared", name = "MinidoracatSafehouse/LoadGate" },
     { dir = "server", name = "MinidoracatSafehouse/Audit" },
     { dir = "server", name = "MinidoracatSafehouse/Registry" },
     { dir = "server", name = "MinidoracatSafehouse/Native" },

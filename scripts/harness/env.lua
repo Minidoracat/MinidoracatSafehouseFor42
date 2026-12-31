@@ -619,13 +619,17 @@ Transform = { new = function() return {} end }
 -- 掛鉤走類別方法表（__classmetatables[BaseVehicle.class].__index，MOD 包在那裡）：T.hitches 記原版真的掛上的。
 T.nextVehicleId = 0
 BaseVehicle = { class = "zombie.vehicles.BaseVehicle" }
+-- T.vehicles：編號 → 還在世界上的車；permanentlyRemove 走同一張方法表（BaseVehicle.java:8135-8155），移掉後 getVehicleById 找不到。
 T.hitches = {}
+T.vehicles = {}
+function getVehicleById(id) return T.vehicles[id] end   -- LuaManager.java:10140
 local function resetVehicleClass()
-    T.hitches = {}
+    T.hitches, T.vehicles = {}, {}
     __classmetatables = { [BaseVehicle.class] = { __index = {
         addPointConstraint = function(self, player, other, a, b)   -- BaseVehicle.java:10079-10083
             T.hitches[#T.hitches + 1] = { a = self, player = player, b = other, attA = a, attB = b }
         end,
+        permanentlyRemove = function(self) T.vehicles[self.id] = nil end,
     } } }
 end
 resetVehicleClass()
@@ -635,6 +639,7 @@ function T.car(o)
         seatDx = o.seatDx or 0, seatDy = o.seatDy or 0, engine = o.engine or false, stops = 0 }
     T.nextVehicleId = T.nextVehicleId + 1
     c.id = T.nextVehicleId
+    T.vehicles[c.id] = c
     if o.driver then
         c.seats[0] = o.driver
         o.driver.vehicle = c
@@ -677,6 +682,7 @@ function T.car(o)
     function c:addPointConstraint(...)
         return __classmetatables[BaseVehicle.class].__index.addPointConstraint(self, ...)
     end
+    function c:permanentlyRemove() return __classmetatables[BaseVehicle.class].__index.permanentlyRemove(self) end
     function c:getVehicleTowing() return self.towing end
     function c:getMass() return self.mass end
     function c:getFudgedMass() return self.mass end

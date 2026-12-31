@@ -1,6 +1,6 @@
 -- 擋車（VehiclesClient.lua、Vehicles.lua；使用者 2026-10-15）：客戶端預測煞停、穿進去拉回、本來就在裡面只准往外、
 -- 乘客與拖車、成員與管理員放行、提示節流；伺服器保底只傳車上不能進的人（座位與車中心都看）、駕駛熄火、間隔、
--- 開服前不碰連線；不讓名單外的人掛走屋裡的車（使用者 2026-12-30，卡 #826）。
+-- 開服前不碰連線；不讓名單外的人掛走屋裡的車（使用者 2026-12-30，卡 #826）、裝上或卸下拖車（2026-12-31，同卡）。
 return function(T)
     local check = T.check
     local function frame(p, ms)
@@ -304,4 +304,141 @@ return function(T)
     MSH.Srv.netUp, T.netUp = false, false
     local early = #T.netEarly
     check(pcall(G.tick) and #T.netEarly == early, "開服前：不碰 getOnlinePlayers（會 NPE）")
+
+    -- 裝上、卸下拖車：指令處理器與 timed action 都由選裝模組提供，照真的載入順序在開服前擺好（server 檔比 shared 晚註冊）
+    T.section("車輛：名單外的人不能裝上或卸下拖車")
+    local done, acted = {}, {}
+    local function handler(module, command, player, args)
+        if module == "junk" and command == "nest" then T.fire("OnClientCommand", "junk", "idle", args.other, {}) end
+        if module == "junk" and (command == "vanish" or command == "nest") then getVehicleById(args.id):permanentlyRemove() end
+        if not args or args.trailer == nil then return end   -- 裝卸處理器：沒有拖車編號就不動手
+        done[#done + 1] = { cmd = command, trailer = args.trailer, vehicle = args.vehicle, container = args.container, slot = args.slot }
+        if args.vehicle then getVehicleById(args.vehicle):permanentlyRemove() end
+    end
+    MSH = T.boot({ beforeStart = function()
+        Events.OnClientCommand.Add(handler)
+        Events.OnServerStarted.Add(function()   -- 開服後才註冊的處理器
+            Events.OnClientCommand.Add(function(module, command, player, args)
+                if module == "junk" and command == "late" then getVehicleById(args.id):permanentlyRemove() end
+            end)
+        end)
+        for _, name in ipairs({ "ATAISLoadVehicle", "ATAISLaunchVehicle" }) do
+            _G[name] = { complete = function(self) acted[#acted + 1] = name return true end }
+        end
+    end })
+    G = MSH.Vehicles
+    T.tick()
+    local thief2, olga2 = T.player({ name = "thief2" }), T.player({ name = "olga2" })
+    local pal, mate, boss3 = T.player({ name = "pal" }), T.player({ name = "mate" }), T.player({ name = "boss3", admin = true })
+    local rec2 = MSH.Registry.newRecord({ claimId = MSH.Registry.allocId(), rects = { { x = 100, y = 100, w = 14, h = 14 } },
+        title = "t", owner = "olga2", source = MSH.SOURCE.DEED, deedTier = 1, createdAt = T.now })
+    rec2.grants = { { user = "pal", bits = MSH.SHARE.MEMBER } }
+    local hs2 = MSH.Native.build(rec2, {})[1]
+    rec2.rects[1].created = hs2:getDatetimeCreated()
+    MSH.Registry.put(rec2)
+    hs2:addPlayer("pal")
+    hs2:addPlayer("mate")   -- 只在原生名單上（陣營分享的成員由 Sharing 補進來，另有測試）
+    local id = rec2.claimId
+    local function car2(x) return T.car({ x = x, y = 107 }) end
+    -- 送一個指令，回傳處理器有沒有動手、處理器收到的 args
+    local function send(p, command, args)
+        local n = #done
+        T.fire("OnClientCommand", "cargo", command, p, args)
+        return #done == n + 1, args
+    end
+    local IN, OUT = 101, 90
+    -- 每一種：拖車、車、貨櫃各在哪；有一台在屋裡就擋
+    local CASES = {
+        { "loadVehicle", OUT, IN }, { "loadVehicle", IN, OUT }, { "loadVehicle", IN, IN },
+        { "loadContainer", OUT, nil, IN }, { "loadContainer", IN, nil, OUT },
+        { "launchVehicle", IN }, { "unloadContainer", IN },
+    }
+    local function build(c)
+        local t, v, k = car2(c[2]), c[3] and car2(c[3]), c[4] and car2(c[4])
+        return { trailer = t.id, vehicle = v and v.id, container = k and k.id, slot = 2 }, v
+    end
+    for i, c in ipairs(CASES) do
+        local label = i .. " " .. c[1]
+        local sent, v = build(c)
+        local ran, args = send(thief2, c[1], sent)
+        check(not ran and args.trailer == nil and args.vehicle == nil and args.container == nil and args.slot == 2,
+            label .. "：名單外作廢，編號都清掉、其他欄位不動")
+        check(v == nil or getVehicleById(v.id) == v, label .. "：車還在")
+        for _, p in ipairs({ olga2, pal, mate, boss3 }) do
+            local want = build(c)
+            local t, a, b = want.trailer, want.vehicle, want.container
+            check(send(p, c[1], want) and done[#done].trailer == t and done[#done].vehicle == a and done[#done].container == b
+                and done[#done].slot == 2, label .. "：" .. p.name .. " 照常，欄位原樣交給處理器")
+        end
+        local out = {}
+        for k = 1, 4 do out[k] = c[k] and (type(c[k]) == "number" and 99.9 or c[k]) end   -- 中心都在框外，車身壓到邊
+        check(send(thief2, c[1], (build(out))), label .. "：中心都在框外照常")
+    end
+    T.tick()
+    check(T.lastOf(thief2, "denied").code == MSH.CODE.VEHICLE_KEPT and T.lastOf(pal, "denied") == nil and T.lastOf(olga2, "denied") == nil,
+        "被擋的人收到原因，屋主與名單上的人沒有")
+    MSH.Audit.flush()
+    check(T.logged("DENY\tthief2\t-\tVEHICLE_KEPT\tloadTrailer@" .. id .. " x5")
+        and T.logged("DENY\tthief2\t-\tVEHICLE_KEPT\tunloadTrailer@" .. id .. " x2"), "稽核：同一個代碼，分裝上與卸下")
+    check(not T.logged("VEHICLE_REMOVED"), "擋下的沒有車被移除、名單上的人裝走的不記")
+    local ran, kept2 = send(thief2, "loadVehicle", { trailer = "Base.Trailer", vehicle = car2(IN).id })
+    check(ran and kept2.trailer == "Base.Trailer", "trailer 不是編號：不碰")
+    local lone = car2(IN)
+    local note = { vehicle = lone.id }
+    T.fire("OnClientCommand", "vehicle", "crash", thief2, note)
+    T.fire("OnClientCommand", "vehicle", "crash", thief2, nil)
+    check(note.vehicle == lone.id, "沒有 trailer 欄的指令：不碰")
+    check(send(thief2, "launchVehicle", { trailer = 9999 }), "拖車已經不在：照原樣交給處理器")
+    check(send(nil, "launchVehicle", { trailer = car2(IN).id }), "沒有玩家的指令：照原版")
+    -- 判斷途中出錯：不放行（引擎替每個回呼各自接住錯誤，後面的照跑）
+    local mayTow, broken = G.mayTow, { trailer = car2(IN).id }
+    G.mayTow = function() error("boom") end
+    check(not pcall(G.onCommand, "cargo", "launchVehicle", olga2, broken) and broken.trailer == nil, "判斷出錯：編號已經拿掉")
+    G.forget()   -- 引擎接住錯誤後照樣跑到收尾的回呼
+    check(G.depth == 0, "判斷出錯：這個指令一樣收得乾淨")
+    G.mayTow = mayTow
+    -- 修復期間原生名單補不進成員：照紀錄放行
+    hs2:removePlayer("olga2")
+    check(send(olga2, "launchVehicle", { trailer = car2(IN).id }), "修復期間：屋主照紀錄放行")
+    check(not send(thief2, "launchVehicle", { trailer = car2(IN).id }), "修復期間：名單外照擋")
+
+    -- timed action：不經過指令。want＝該不該執行，回傳值與執行次數都要對
+    local function act(want, name, p, t, v)
+        local n = #acted
+        local ret = _G[name].complete({ character = p, trailer = t and car2(t), vehicle = v and car2(v) })
+        return ret == want and #acted == n + (want and 1 or 0)
+    end
+    check(act(false, "ATAISLoadVehicle", thief2, OUT, IN) and act(false, "ATAISLoadVehicle", thief2, IN, OUT)
+        and act(false, "ATAISLaunchVehicle", thief2, IN), "裝、卸動作：名單外不執行")
+    check(act(false, "ATAISLoadVehicle", thief2, nil, IN), "裝的動作沒有拖車：屋裡的車照查")
+    check(act(true, "ATAISLoadVehicle", pal, OUT, IN) and act(true, "ATAISLaunchVehicle", pal, IN) and act(true, "ATAISLoadVehicle", boss3, IN, IN)
+        and act(true, "ATAISLoadVehicle", thief2, OUT, OUT) and act(true, "ATAISLaunchVehicle", thief2, OUT), "名單上的人、管理員、框外的車：照常")
+
+    -- 別的指令讓屋裡的車整台消失：只記不擋
+    local function vanish(p, x, command)
+        T.logs = {}
+        local v = car2(x)
+        T.fire("OnClientCommand", "junk", command or "vanish", p, { id = v.id, other = olga2 })
+        return getVehicleById(v.id) == nil, T.logged("VEHICLE_REMOVED")
+    end
+    local gone, noted = vanish(thief2, IN)
+    check(gone and noted and T.logged("VEHICLE_REMOVED\tthief2\t" .. id .. "\t-\tjunk.vanish 101,107"), "名單外：照樣移除，記誰、哪一間、哪個指令")
+    gone, noted = vanish(thief2, IN, "late")
+    check(gone and noted, "開服後才註冊的處理器移除的：也記")
+    gone, noted = vanish(thief2, IN, "nest")   -- 伺服器端 sendClientCommand 會當場再跑一輪 OnClientCommand（LuaManager.java:8858-8861）
+    check(gone and noted and T.logged("VEHICLE_REMOVED\tthief2\t" .. id .. "\t-\tjunk.nest 101,107"), "處理途中又送出別人的指令：回來後仍算原本那個人")
+    gone, noted = vanish(pal, IN)
+    check(gone and not noted, "名單上的人：不記")
+    gone, noted = vanish(thief2, OUT)
+    check(gone and not noted, "框外的車：不記")
+    T.logs = {}
+    T.fire("OnClientCommand", "junk", "idle", thief2, {})
+    car2(IN):permanentlyRemove()
+    check(not T.logged("VEHICLE_REMOVED"), "指令處理完之後才移除的車：不算他的")
+    local bad = G.noteRemoved
+    G.noteRemoved = function() error("boom") end
+    gone = vanish(thief2, IN)
+    G.noteRemoved = bad
+    check(gone, "記錄出錯：照常移除")
+    ATAISLoadVehicle, ATAISLaunchVehicle = nil, nil
 end

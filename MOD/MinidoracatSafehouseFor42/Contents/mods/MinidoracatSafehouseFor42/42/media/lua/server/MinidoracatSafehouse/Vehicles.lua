@@ -1,11 +1,14 @@
 -- MinidoracatSafehouse/Vehicles.lua：車輛保護的伺服器端。擋車本身在駕駛的客戶端（VehiclesClient.lua；車的物理只在那裡算，
--- 伺服器推不動車）。這裡做兩件事，「在不在別人的安全屋裡」都看車的中心那一格：
+-- 伺服器推不動車）。這裡做四件事，「在不在別人的安全屋裡」都看車的中心那一格：
 -- 1. 請下車（使用者 2026-10-15、2026-12-30 卡 #826）：每 tick 看坐在車上的人，車中心或他的座位所在格是他不能進的安全屋
 --    （SafeHouse.isSafehouseAllowTrepass，和走路同一套）→ 用 kickUserFromSafehouse 請下車：客戶端先下車再傳到那塊的
 --    (x−1, y−1)（SafeHouse.java:832-850、TeleportPacket.processClient:60-79），車留在原地；請下的是駕駛就熄火。
 --    原版週期趕人跳過車上的人（SafeHouse.checkTrespass:536-537），走路的照原版。
 -- 2. 不讓掛拖車（使用者 2026-12-30 卡 #826）：兩台車有一台的中心在別人的安全屋裡，而他不能拿那間的東西
 --    （SafeHouse.isSafehouseAllowLoot，原版拿東西的同一個判定）→ 不掛。
+-- 3. 不讓裝上或卸下拖車（使用者 2026-12-31 卡 #826）：拖車、要裝的車或貨櫃有一台是上面那種 → 指令在處理器動手之前作廢
+--    （shared/…/LoadGate.lua 轉進來）；走 timed action 的裝卸包 complete。
+-- 4. 有人的指令讓那種車整台消失 → 稽核 VEHICLE_REMOVED 一行，只記不擋。
 -- 被擋的人收到 denied 推送（Permissions.lua P.outbox），畫面寫原因。
 
 if isClient() then return end
@@ -28,6 +31,8 @@ G.sentAt = {}   -- username → 上次傳送在第幾 tick
 G.seenAt = {}   -- username → 上次看到他坐在不能進的安全屋裡是第幾 tick
 G.seenIn = {}   -- username → 那時坐的車（getId）
 G.stops = {}    -- 請過駕駛下車的車 → 盯引擎到第幾 tick
+-- 正在處理的指令：第幾層（處理途中伺服器自己又送指令，會當場再跑一輪）→ 模組、指令、誰送的
+G.depth, G.cmdModule, G.cmdName, G.cmdBy = 0, {}, {}, {}
 
 -- (x, y) 在安全屋裡而 allow（SafeHouse 的原版判定）不放行他 → 回那間；其餘回 nil
 local function blockedHouse(x, y, p, allow)
@@ -95,6 +100,11 @@ end
 function G.tick()
     if not MSH.Srv.netUp then return end   -- 開服前 getOnlinePlayers 會 NPE（Server.lua S.netUp）
     G.turn = G.turn + 1
+    if not G.closing then   -- 第一個 tick 才註冊：有的處理器到 OnServerStarted 才註冊，這時都在前面了
+        G.closing = true
+        Events.OnClientCommand.Add(function() MSH.Vehicles.forget() end)
+    end
+    G.depth = 0
     local list = getOnlinePlayers()
     for i = 0, list:size() - 1 do
         local p = list:get(i)
@@ -111,12 +121,12 @@ function G.tick()
     end
 end
 
--- 他能不能把 a、b 兩台車掛在一起；不能就記稽核、通知他
-function G.mayTow(p, a, b)
-    for _, v in ipairs({ a, b }) do
+-- 他能不能對 cars 裡的每一台做 what（attachTrailer 掛在一起、loadTrailer 裝上、unloadTrailer 卸下）；不能就記稽核、通知他
+function G.mayTow(p, what, cars)
+    for _, v in ipairs(cars) do
         local house = blockedHouse(v:getX(), v:getY(), p, SafeHouse.isSafehouseAllowLoot)
         if house ~= nil then
-            MSH.Audit.deny(p:getUsername(), "attachTrailer@" .. tostring(MSH.claimIdOf(house:getOwner()) or "foreign"),
+            MSH.Audit.deny(p:getUsername(), what .. "@" .. tostring(MSH.claimIdOf(house:getOwner()) or "foreign"),
                 MSH.CODE.VEHICLE_KEPT)
             notify(p)
             return false
@@ -125,11 +135,63 @@ function G.mayTow(p, a, b)
     return true
 end
 
--- 掛鉤包在車輛類別的方法表（__classmetatables[類別].__index，KahluaUtil.java:132-134）：原版指令（VehicleCommands.lua:341）與
+-- 每個指令的處理器之前。裝卸指令都用 trailer 帶拖車編號，要裝的在 vehicle 或 container；沒有 trailer 的一律不碰。
+-- 編號原樣交給 getVehicleById，和處理器找到同一台；不是數字的處理器也找不到車。
+function G.onCommand(module, command, p, args)
+    local d = G.depth + 1
+    G.depth, G.cmdModule[d], G.cmdName[d], G.cmdBy[d] = d, module, command, p
+    if type(args) ~= "table" or type(args.trailer) ~= "number" then return end
+    local trailer, vehicle, container = args.trailer, args.vehicle, args.container
+    -- 先拿掉編號，准了才放回：沒有編號處理器就不動手，判斷途中出錯也一樣
+    args.trailer, args.vehicle, args.container = nil, nil, nil
+    local cars = {}
+    for _, id in pairs({ trailer, vehicle, container }) do
+        local v = type(id) == "number" and getVehicleById(id)
+        if v then cars[#cars + 1] = v end
+    end
+    local what = (vehicle ~= nil or container ~= nil) and "loadTrailer" or "unloadTrailer"
+    if G.mayTow(p, what, cars) then args.trailer, args.vehicle, args.container = trailer, vehicle, container end
+end
+
+-- 指令的處理器都跑完了：忘掉是誰送的，之後才移除的車不算他的
+function G.forget()
+    if G.depth == 0 then return end
+    G.cmdBy[G.depth] = nil
+    G.depth = G.depth - 1
+end
+
+-- 車要整台移除之前：正在處理的指令是誰送的，他不能動這台車就記一行
+function G.noteRemoved(v)
+    local d = G.depth
+    local p = G.cmdBy[d]
+    if p == nil then return end
+    local x, y = v:getX(), v:getY()
+    local house = blockedHouse(x, y, p, SafeHouse.isSafehouseAllowLoot)
+    if house == nil then return end
+    MSH.Audit.write("VEHICLE_REMOVED", { actor = p:getUsername(), claimId = MSH.claimIdOf(house:getOwner()),
+        detail = tostring(G.cmdModule[d]) .. "." .. tostring(G.cmdName[d]) .. " " .. math.floor(x) .. "," .. math.floor(y) })
+end
+
+-- 裝、卸用的 timed action（選裝模組的類別，沒裝就沒有）：伺服器只跑 complete
+local function wrapCarry(name, what)
+    local cls = _G[name]
+    if type(cls) ~= "table" or type(cls.complete) ~= "function" then return end
+    local orig = cls.complete
+    cls.complete = function(self)
+        local cars = { self.trailer }
+        cars[#cars + 1] = self.vehicle   -- 有一台是 nil 也照查另一台
+        if not MSH.Vehicles.mayTow(self.character, what, cars) then return false end
+        return orig(self)
+    end
+end
+
+-- 掛鉤與移除包在車輛類別的方法表（__classmetatables[類別].__index，KahluaUtil.java:132-134）：原版指令（VehicleCommands.lua:341）與
 -- 其他 MOD 的伺服器 Lua 都經過這裡；引擎載入存檔時接回原本掛著的車走 Java，不經過。沒有玩家的呼叫照原版（SafeHouse.java:255-256 對 nil 放行）。
 function G.install()
     if G.installed then return end
     G.installed = true
+    wrapCarry("ATAISLoadVehicle", "loadTrailer")
+    wrapCarry("ATAISLaunchVehicle", "unloadTrailer")
     local mt = __classmetatables[BaseVehicle.class]
     local methods = mt and mt.__index
     local orig = methods and methods.addPointConstraint
@@ -138,8 +200,14 @@ function G.install()
         return
     end
     methods.addPointConstraint = function(self, player, other, ...)
-        if not MSH.Vehicles.mayTow(player, self, other) then return end
+        if not MSH.Vehicles.mayTow(player, "attachTrailer", { self, other }) then return end
         return orig(self, player, other, ...)
+    end
+    local remove = methods.permanentlyRemove
+    methods.permanentlyRemove = function(self)
+        local ok, err = pcall(MSH.Vehicles.noteRemoved, self)   -- 記錄出錯也要照常移除，不然會多出一台車
+        if not ok then MSH.log("vehicles: removal not recorded: " .. tostring(err)) end
+        return remove(self)
     end
 end
 
