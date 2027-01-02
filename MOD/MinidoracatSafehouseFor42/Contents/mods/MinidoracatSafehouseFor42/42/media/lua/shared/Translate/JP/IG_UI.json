@@ -773,7 +773,7 @@
     "IGUI_MSH_Vehicle_Blocked": "このセーフハウスには入れないため、車でも入れません。",
     "IGUI_MSH_Vehicle_BlockedRider": "乗っている人の中にこのセーフハウスに入れない人がいるため、車で入れません。",
     "IGUI_MSH_Ladder_Blocked": "このセーフハウスには入れないため、はしごでも入れません。",
-    "IGUI_MSH_WhatsNew": "セーフハウス内に停めた車は、共有リストにない人がけん引フックでつないだり、運転して持ち出したりできなくなりました。",
+    "IGUI_MSH_WhatsNew": "セーフハウス内の車や貨物コンテナは、共有リストにない人がトレーラーに積んだり、中のトレーラーから降ろしたりできなくなりました。",
     "IGUI_MSH_Code_Generic": "サーバーがリクエストを拒否しました（%1）。",
     "IGUI_MSH_Alert_Title": "セーフハウス",
     "IGUI_MSH_Alert_Generic": "サーバーからのセーフハウス通知：%1",

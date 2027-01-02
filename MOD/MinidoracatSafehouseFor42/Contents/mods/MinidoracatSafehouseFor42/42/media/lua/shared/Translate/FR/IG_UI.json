@@ -773,7 +773,7 @@
     "IGUI_MSH_Vehicle_Blocked": "Vous ne pouvez pas entrer dans cet abri, même en véhicule.",
     "IGUI_MSH_Vehicle_BlockedRider": "Quelqu'un dans ce véhicule ne peut pas entrer dans cet abri : le véhicule ne peut pas y aller.",
     "IGUI_MSH_Ladder_Blocked": "Vous ne pouvez pas entrer dans cet abri, même par une échelle.",
-    "IGUI_MSH_WhatsNew": "Sans partage, on ne peut plus atteler ni conduire hors d'un abri les véhicules qui y sont garés.",
+    "IGUI_MSH_WhatsNew": "Sans partage, on ne peut plus charger sur une remorque les véhicules et conteneurs d'un abri, ni décharger une remorque garée dedans.",
     "IGUI_MSH_Code_Generic": "Le serveur a refusé la demande (%1).",
     "IGUI_MSH_Alert_Title": "Abri",
     "IGUI_MSH_Alert_Generic": "Avis du serveur sur les abris : %1",

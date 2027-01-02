@@ -773,7 +773,7 @@
     "IGUI_MSH_Vehicle_Blocked": "Bu güvenli eve giremezsiniz, araçla da giremezsiniz.",
     "IGUI_MSH_Vehicle_BlockedRider": "Araçtaki birisi bu güvenli eve giremiyor, bu yüzden araç içeri giremez.",
     "IGUI_MSH_Ladder_Blocked": "Bu güvenli eve giremezsiniz, merdivenle de giremezsiniz.",
-    "IGUI_MSH_WhatsNew": "Güvenli evdeki araçları paylaşım listesinde olmayanlar artık bağlayıp çekemez veya sürüp götüremez.",
+    "IGUI_MSH_WhatsNew": "Paylaşım listesinde olmayanlar artık güvenli evdeki araç ve yük konteynerlerini römorka yükleyemez, oradaki römorktan indiremez.",
     "IGUI_MSH_Code_Generic": "Sunucu isteği reddetti (%1).",
     "IGUI_MSH_Alert_Title": "Güvenli ev",
     "IGUI_MSH_Alert_Generic": "Sunucu güvenli ev bildirimi: %1",

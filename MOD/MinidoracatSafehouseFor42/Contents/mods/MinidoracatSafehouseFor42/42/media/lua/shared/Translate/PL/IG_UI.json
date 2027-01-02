@@ -773,7 +773,7 @@
     "IGUI_MSH_Vehicle_Blocked": "Nie możesz wejść do tego schronienia, więc nie wjedziesz też pojazdem.",
     "IGUI_MSH_Vehicle_BlockedRider": "Ktoś w tym pojeździe nie może wejść do tego schronienia, więc pojazd nie może wjechać.",
     "IGUI_MSH_Ladder_Blocked": "Nie możesz wejść do tego schronienia, więc nie wejdziesz też po drabinie.",
-    "IGUI_MSH_WhatsNew": "Pojazdów w schronieniu nie może już zaczepić do holowania ani odjechać nimi nikt spoza listy.",
+    "IGUI_MSH_WhatsNew": "Nikt spoza listy nie załaduje już na przyczepę pojazdów i kontenerów ze schronienia ani nie rozładuje stojącej w nim przyczepy.",
     "IGUI_MSH_Code_Generic": "Serwer odrzucił żądanie (%1).",
     "IGUI_MSH_Alert_Title": "Schronienie",
     "IGUI_MSH_Alert_Generic": "Komunikat serwera o schronieniach: %1",
